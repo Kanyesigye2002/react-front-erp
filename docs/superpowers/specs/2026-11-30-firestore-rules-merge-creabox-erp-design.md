@@ -1,8 +1,8 @@
 # Design: Merge Firestore Rules — CREABOX + ERP/PDV
 
-**Date:** 2026-11-30  
-**Status:** Approved (awaiting user review of this file)  
-**Firebase project:** `checkout-shop-b5bb3` (single `(default)` database)  
+**Date:** 2026-11-30
+**Status:** Approved (awaiting user review of this file)
+**Firebase project:** `checkout-shop-b5bb3` (single `(default)` database)
 **Approach:** Path-union merge (Approach 1)
 
 ## 1. Context
