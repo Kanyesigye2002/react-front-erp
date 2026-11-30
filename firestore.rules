@@ -1,60 +1,61 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function roleOk() {
+    // === ERP / PDV (Minimals) helpers ===
+    function erpSignedIn() { return request.auth != null; }
+    function erpRoleOk() {
       return request.auth.token.role in ['admin', 'gestor', 'operador'];
     }
-    function sameEnterprise(enterpriseId) {
+    function erpSameEnterprise(enterpriseId) {
       return request.auth.token.enterpriseId == enterpriseId;
     }
-    function isAdminOrGestor() {
+    function erpIsAdminOrGestor() {
       return request.auth.token.role in ['admin', 'gestor'];
     }
-    function isPlatformAdmin() {
+    function erpIsPlatformAdmin() {
       return request.auth.token.platformAdmin == true;
     }
-    function isTenantAdmin() {
+    function erpIsTenantAdmin() {
       return request.auth.token.role == 'admin';
     }
 
-    function memberDoc(enterpriseId) {
+    function erpMemberDoc(enterpriseId) {
       return get(/databases/$(database)/documents/enterprises/$(enterpriseId)/members/$(request.auth.uid));
     }
 
-    function hasDefaultOperatorPerm(key) {
+    function erpHasDefaultOperatorPerm(key) {
       return key in ['pos', 'customers', 'cash_close', 'batches_read'];
     }
 
-    function memberHasExplicitPerm(enterpriseId, key) {
-      return memberDoc(enterpriseId).data.keys().hasAny(['permissions'])
-        && memberDoc(enterpriseId).data.permissions is list
-        && key in memberDoc(enterpriseId).data.permissions;
+    function erpMemberHasExplicitPerm(enterpriseId, key) {
+      return erpMemberDoc(enterpriseId).data.keys().hasAny(['permissions'])
+        && erpMemberDoc(enterpriseId).data.permissions is list
+        && key in erpMemberDoc(enterpriseId).data.permissions;
     }
 
-    function memberUsesDefaultPerms(enterpriseId) {
-      return !memberDoc(enterpriseId).data.keys().hasAny(['permissions'])
-        || memberDoc(enterpriseId).data.permissions == null
-        || !(memberDoc(enterpriseId).data.permissions is list)
-        || memberDoc(enterpriseId).data.permissions.size() == 0;
+    function erpMemberUsesDefaultPerms(enterpriseId) {
+      return !erpMemberDoc(enterpriseId).data.keys().hasAny(['permissions'])
+        || erpMemberDoc(enterpriseId).data.permissions == null
+        || !(erpMemberDoc(enterpriseId).data.permissions is list)
+        || erpMemberDoc(enterpriseId).data.permissions.size() == 0;
     }
 
-    function hasPerm(enterpriseId, key) {
-      return signedIn() && (
-        isPlatformAdmin()
-        || (sameEnterprise(enterpriseId) && isAdminOrGestor())
+    function erpHasPerm(enterpriseId, key) {
+      return erpSignedIn() && (
+        erpIsPlatformAdmin()
+        || (erpSameEnterprise(enterpriseId) && erpIsAdminOrGestor())
         || (
-          sameEnterprise(enterpriseId)
-          && roleOk()
+          erpSameEnterprise(enterpriseId)
+          && erpRoleOk()
           && (
-            memberHasExplicitPerm(enterpriseId, key)
-            || (memberUsesDefaultPerms(enterpriseId) && hasDefaultOperatorPerm(key))
+            erpMemberHasExplicitPerm(enterpriseId, key)
+            || (erpMemberUsesDefaultPerms(enterpriseId) && erpHasDefaultOperatorPerm(key))
           )
         )
       );
     }
 
-    function isValidWaiterTableOrder(data) {
+    function erpIsValidWaiterTableOrder(data) {
       return data.orderSource == 'waiter'
         && data.deliveryType == 'table'
         && data.items is list
@@ -75,7 +76,7 @@ service cloud.firestore {
     // Optional: bankName (<=120), matchedLedgerId (<=128), matchedLedgerReason (<=300),
     //           reconciledAt (<=64), reconciledBy (<=128)
     // Immutable after create: fitid, date, amount, memo, bankName, createdAt
-    function isValidBankReconciliationEntry(data) {
+    function erpIsValidBankReconciliationEntry(data) {
       return data.keys().hasOnly([
           'fitid',
           'date',
@@ -111,35 +112,35 @@ service cloud.firestore {
     }
 
     match /enterprises/{enterpriseId} {
-      allow read: if signedIn() && (
-        isPlatformAdmin() || (sameEnterprise(enterpriseId) && roleOk())
+      allow read: if erpSignedIn() && (
+        erpIsPlatformAdmin() || (erpSameEnterprise(enterpriseId) && erpRoleOk())
       );
-      allow create, delete: if signedIn() && isPlatformAdmin();
+      allow create, delete: if erpSignedIn() && erpIsPlatformAdmin();
       // platformAdmin may update; tenant admin/gestor may update but never subscription (CF-only)
-      allow update: if signedIn() && (
-        isPlatformAdmin()
+      allow update: if erpSignedIn() && (
+        erpIsPlatformAdmin()
         || (
-          sameEnterprise(enterpriseId)
-          && isAdminOrGestor()
+          erpSameEnterprise(enterpriseId)
+          && erpIsAdminOrGestor()
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription'])
         )
       );
     }
 
     match /enterprises/{enterpriseId}/subscriptionInvoices/{invoiceId} {
-      allow read: if signedIn() && (
-        isPlatformAdmin() || (sameEnterprise(enterpriseId) && isTenantAdmin())
+      allow read: if erpSignedIn() && (
+        erpIsPlatformAdmin() || (erpSameEnterprise(enterpriseId) && erpIsTenantAdmin())
       );
       allow write: if false;
     }
 
     match /plans/{planId} {
-      allow read: if signedIn();
+      allow read: if erpSignedIn();
       allow write: if false;
     }
 
     match /platformSettings/{docId} {
-      allow read: if signedIn() && isPlatformAdmin();
+      allow read: if erpSignedIn() && erpIsPlatformAdmin();
       allow write: if false;
     }
 
@@ -155,46 +156,46 @@ service cloud.firestore {
 
     match /enterprises/{enterpriseId}/products/{id} {
       // PDV (pos) e Garçom/Mesas (tables) precisam ler o catálogo para vender/lançar pedidos; escrita só com 'products'
-      allow read: if hasPerm(enterpriseId, 'products')
-        || hasPerm(enterpriseId, 'pos')
-        || hasPerm(enterpriseId, 'tables');
-      allow write: if hasPerm(enterpriseId, 'products');
+      allow read: if erpHasPerm(enterpriseId, 'products')
+        || erpHasPerm(enterpriseId, 'pos')
+        || erpHasPerm(enterpriseId, 'tables');
+      allow write: if erpHasPerm(enterpriseId, 'products');
     }
 
     match /enterprises/{enterpriseId}/suppliers/{id} {
-      allow read, write: if hasPerm(enterpriseId, 'suppliers');
+      allow read, write: if erpHasPerm(enterpriseId, 'suppliers');
     }
 
     match /enterprises/{enterpriseId}/customers/{id} {
-      allow read: if hasPerm(enterpriseId, 'customers');
+      allow read: if erpHasPerm(enterpriseId, 'customers');
       // OR: PDV credit_tab + AR/AP debt sync (spec §8.1)
-      allow write: if hasPerm(enterpriseId, 'customers')
-        || hasPerm(enterpriseId, 'pos')
-        || hasPerm(enterpriseId, 'dre');
+      allow write: if erpHasPerm(enterpriseId, 'customers')
+        || erpHasPerm(enterpriseId, 'pos')
+        || erpHasPerm(enterpriseId, 'dre');
     }
 
     match /enterprises/{enterpriseId}/sales/{id} {
-      allow read: if hasPerm(enterpriseId, 'pos');
-      allow create: if hasPerm(enterpriseId, 'pos') || hasPerm(enterpriseId, 'tables');
-      allow update, delete: if hasPerm(enterpriseId, 'pos');
+      allow read: if erpHasPerm(enterpriseId, 'pos');
+      allow create: if erpHasPerm(enterpriseId, 'pos') || erpHasPerm(enterpriseId, 'tables');
+      allow update, delete: if erpHasPerm(enterpriseId, 'pos');
     }
 
     match /enterprises/{enterpriseId}/onlineOrders/{id} {
-      allow read: if hasPerm(enterpriseId, 'pos') || hasPerm(enterpriseId, 'tables');
-      allow create: if (hasPerm(enterpriseId, 'tables') || hasPerm(enterpriseId, 'pos'))
-        && isValidWaiterTableOrder(request.resource.data);
-      allow update: if hasPerm(enterpriseId, 'pos') || hasPerm(enterpriseId, 'tables');
-      allow delete: if hasPerm(enterpriseId, 'pos');
+      allow read: if erpHasPerm(enterpriseId, 'pos') || erpHasPerm(enterpriseId, 'tables');
+      allow create: if (erpHasPerm(enterpriseId, 'tables') || erpHasPerm(enterpriseId, 'pos'))
+        && erpIsValidWaiterTableOrder(request.resource.data);
+      allow update: if erpHasPerm(enterpriseId, 'pos') || erpHasPerm(enterpriseId, 'tables');
+      allow delete: if erpHasPerm(enterpriseId, 'pos');
     }
 
     match /enterprises/{enterpriseId}/tables/{id} {
-      allow read: if hasPerm(enterpriseId, 'tables') || hasPerm(enterpriseId, 'pos');
-      allow write: if hasPerm(enterpriseId, 'tables') || hasPerm(enterpriseId, 'pos');
+      allow read: if erpHasPerm(enterpriseId, 'tables') || erpHasPerm(enterpriseId, 'pos');
+      allow write: if erpHasPerm(enterpriseId, 'tables') || erpHasPerm(enterpriseId, 'pos');
     }
 
     match /enterprises/{enterpriseId}/tableSessions/{id} {
-      allow read: if hasPerm(enterpriseId, 'tables') || hasPerm(enterpriseId, 'pos');
-      allow write: if hasPerm(enterpriseId, 'tables') || hasPerm(enterpriseId, 'pos');
+      allow read: if erpHasPerm(enterpriseId, 'tables') || erpHasPerm(enterpriseId, 'pos');
+      allow write: if erpHasPerm(enterpriseId, 'tables') || erpHasPerm(enterpriseId, 'pos');
     }
 
     match /publicStoreIndex/{slug} {
@@ -203,29 +204,29 @@ service cloud.firestore {
 
     match /enterprises/{enterpriseId}/cashSessions/{id} {
       // OR: settlement from payables/receivables (spec §8.1) + waiter read open session
-      allow read: if hasPerm(enterpriseId, 'cash_close')
-        || hasPerm(enterpriseId, 'dre')
-        || hasPerm(enterpriseId, 'tables');
-      allow write: if hasPerm(enterpriseId, 'cash_close')
-        || hasPerm(enterpriseId, 'dre');
+      allow read: if erpHasPerm(enterpriseId, 'cash_close')
+        || erpHasPerm(enterpriseId, 'dre')
+        || erpHasPerm(enterpriseId, 'tables');
+      allow write: if erpHasPerm(enterpriseId, 'cash_close')
+        || erpHasPerm(enterpriseId, 'dre');
     }
 
     match /enterprises/{enterpriseId}/payables/{id} {
-      allow read, write: if hasPerm(enterpriseId, 'dre');
+      allow read, write: if erpHasPerm(enterpriseId, 'dre');
     }
 
     match /enterprises/{enterpriseId}/receivables/{id} {
-      allow read, write: if hasPerm(enterpriseId, 'dre');
+      allow read, write: if erpHasPerm(enterpriseId, 'dre');
     }
 
     match /enterprises/{enterpriseId}/bankReconciliations/{entryId} {
-      allow read: if hasPerm(enterpriseId, 'cash_close')
-        || hasPerm(enterpriseId, 'dre');
-      allow create: if (hasPerm(enterpriseId, 'cash_close') || hasPerm(enterpriseId, 'dre'))
-        && isValidBankReconciliationEntry(request.resource.data)
+      allow read: if erpHasPerm(enterpriseId, 'cash_close')
+        || erpHasPerm(enterpriseId, 'dre');
+      allow create: if (erpHasPerm(enterpriseId, 'cash_close') || erpHasPerm(enterpriseId, 'dre'))
+        && erpIsValidBankReconciliationEntry(request.resource.data)
         && request.resource.data.status == 'pending';
-      allow update: if (hasPerm(enterpriseId, 'cash_close') || hasPerm(enterpriseId, 'dre'))
-        && isValidBankReconciliationEntry(request.resource.data)
+      allow update: if (erpHasPerm(enterpriseId, 'cash_close') || erpHasPerm(enterpriseId, 'dre'))
+        && erpIsValidBankReconciliationEntry(request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'fitid',
           'date',
@@ -234,39 +235,39 @@ service cloud.firestore {
           'bankName',
           'createdAt'
         ]);
-      allow delete: if hasPerm(enterpriseId, 'cash_close')
-        || hasPerm(enterpriseId, 'dre');
+      allow delete: if erpHasPerm(enterpriseId, 'cash_close')
+        || erpHasPerm(enterpriseId, 'dre');
     }
 
     match /enterprises/{enterpriseId}/processingOrders/{id} {
-      allow read, write: if hasPerm(enterpriseId, 'processing');
+      allow read, write: if erpHasPerm(enterpriseId, 'processing');
     }
 
     match /enterprises/{enterpriseId}/batches/{id} {
-      allow read: if hasPerm(enterpriseId, 'batches_read');
+      allow read: if erpHasPerm(enterpriseId, 'batches_read');
       // OR: FIFO deduction during POS sale (spec §8.1)
-      allow write: if hasPerm(enterpriseId, 'batches_write')
-        || hasPerm(enterpriseId, 'pos');
+      allow write: if erpHasPerm(enterpriseId, 'batches_write')
+        || erpHasPerm(enterpriseId, 'pos');
     }
 
     match /enterprises/{enterpriseId}/stockMovements/{id} {
-      allow read: if hasPerm(enterpriseId, 'batches_read');
-      allow write: if hasPerm(enterpriseId, 'batches_write')
-        || hasPerm(enterpriseId, 'pos');
+      allow read: if erpHasPerm(enterpriseId, 'batches_read');
+      allow write: if erpHasPerm(enterpriseId, 'batches_write')
+        || erpHasPerm(enterpriseId, 'pos');
     }
 
     match /enterprises/{enterpriseId}/members/{uid} {
-      allow read: if signedIn() && (
-        isPlatformAdmin() || (sameEnterprise(enterpriseId) && roleOk())
+      allow read: if erpSignedIn() && (
+        erpIsPlatformAdmin() || (erpSameEnterprise(enterpriseId) && erpRoleOk())
       );
-      allow write: if signedIn() && (
-        isPlatformAdmin()
-        || (sameEnterprise(enterpriseId) && (isAdminOrGestor() || request.auth.uid == uid))
+      allow write: if erpSignedIn() && (
+        erpIsPlatformAdmin()
+        || (erpSameEnterprise(enterpriseId) && (erpIsAdminOrGestor() || request.auth.uid == uid))
       );
     }
 
     match /users/{userId} {
-      allow read, write: if signedIn() && request.auth.uid == userId;
+      allow read, write: if erpSignedIn() && request.auth.uid == userId;
     }
   }
 }
