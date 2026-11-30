@@ -269,5 +269,675 @@ service cloud.firestore {
     match /users/{userId} {
       allow read, write: if erpSignedIn() && request.auth.uid == userId;
     }
+
+    // === CREABOX (ds3i-pay) helpers + matches ===
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function tokenRoles() {
+      return request.auth.token.roles is list ? request.auth.token.roles : [];
+    }
+
+    function isStaff() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        request.auth.token.role == 'staff' ||
+        request.auth.token.role == 'manager' ||
+        'admin' in tokenRoles() ||
+        'staff' in tokenRoles() ||
+        'manager' in tokenRoles() ||
+        (
+          exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+          (
+            !('active' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data) ||
+            get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true
+          )
+        )
+      );
+    }
+
+    // Antes ausente: usada por settings/{creaboxAgent}.write e creaboxAgentSessions.
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        'admin' in tokenRoles()
+      );
+    }
+
+    // Permissão granular por funcionalidade (staff/{uid}.permissions, espelhado
+    // pela Cloud Function syncUserClaims a partir de RTDB users/{uid}.adminPermissions).
+    function hasPermission(perm) {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.permissions[perm] == true
+      );
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Top-level instances/{id}: staff keeps full access. Customers may only
+    // touch docs with purpose == 'referral' AND ownerUserId == auth uid.
+    // Queries MUST filter purpose + ownerUserId == request.auth.uid or they
+    // fail with "Missing or insufficient permissions" (Firestore rule vs query).
+    function isOwnReferralInstance() {
+      return isSignedIn()
+        && resource.data.purpose == 'referral'
+        && resource.data.ownerUserId == request.auth.uid;
+    }
+
+    function isCreatingOwnReferralInstance() {
+      return isSignedIn()
+        && request.resource.data.purpose == 'referral'
+        && request.resource.data.ownerUserId == request.auth.uid;
+    }
+
+    function isUpdatingOwnReferralInstance() {
+      return isOwnReferralInstance()
+        && request.resource.data.purpose == 'referral'
+        && request.resource.data.ownerUserId == request.auth.uid;
+    }
+
+    function ownsReferralInstanceById(instanceId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/instances/$(instanceId))
+        && get(/databases/$(database)/documents/instances/$(instanceId)).data.purpose == 'referral'
+        && get(/databases/$(database)/documents/instances/$(instanceId)).data.ownerUserId == request.auth.uid;
+    }
+
+    function ownsCustomerDoc() {
+      return isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        (
+          request.auth.token.email != null &&
+          resource.data.email == request.auth.token.email
+        )
+      );
+    }
+
+    function ownsCustomerId(customerId) {
+      return isSignedIn()
+        && customerId is string
+        && customerId.size() > 0
+        && exists(/databases/$(database)/documents/customers/$(customerId))
+        && (
+          get(/databases/$(database)/documents/customers/$(customerId)).data.uid == request.auth.uid
+          || (
+            request.auth.token.email != null
+            && get(/databases/$(database)/documents/customers/$(customerId)).data.email
+              == request.auth.token.email
+          )
+        );
+    }
+
+    // Obrigatório para query where('customer.email','==', ...)
+    function ownsOrder() {
+      return isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || resource.data.uid == request.auth.uid
+        || resource.data.customerId == request.auth.uid
+        || resource.data.customer.email == request.auth.token.email
+        || resource.data.customer.uid == request.auth.uid
+        || (
+          resource.data.customer.customerId is string
+          && ownsCustomerId(resource.data.customer.customerId)
+        )
+        || resource.data.email == request.auth.token.email
+      );
+    }
+
+    // Indicador pode listar pedidos onde cart.referral.id é o próprio customer id.
+    function isOrderReferrer() {
+      return isSignedIn()
+        && resource.data.cart.referral.id is string
+        && resource.data.cart.referral.id.size() > 0
+        && ownsCustomerId(resource.data.cart.referral.id);
+    }
+
+    function ownsSubscription() {
+      return isSignedIn() && (
+        resource.data.customerId == request.auth.uid
+        || resource.data.customerEmail == request.auth.token.email
+        || (
+          resource.data.customerId is string
+          && ownsCustomerId(resource.data.customerId)
+        )
+      );
+    }
+
+    // Retorna a lista de filialIds atribuídas ao staff doc do usuário autenticado.
+    function staffFilialIds() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.filialIds;
+    }
+
+    // Staff com filialIds atribuídas (não-admin): leitura restrita à sua filial.
+    function isFilialScoped() {
+      return isStaff()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && staffFilialIds() is list
+        && staffFilialIds().size() > 0
+        && !(request.auth.token.admin == true);
+    }
+
+    // Staff filial pode ler order se filialId do pedido está na sua lista.
+    function canReadOrderAsFilial() {
+      return isFilialScoped()
+        && resource.data.filialId in staffFilialIds();
+    }
+
+    // Staff filial pode ler customer se primaryFilialId está na sua lista.
+    function canReadCustomerAsFilial() {
+      return isFilialScoped()
+        && resource.data.primaryFilialId in staffFilialIds();
+    }
+
+    match /staff/{uid} {
+      allow read: if isOwnerUid(uid) || isStaff();
+      allow write: if false;
+    }
+
+    // Preferências de UI (tema Fuse, etc.) — por usuário; não misturar com acesso/claims.
+    match /userPrefs/{uid} {
+      allow read, write: if isOwnerUid(uid);
+      allow read: if isAdmin() || hasPermission('manageUsers');
+    }
+
+    // Filas/Setores (Vendas, Financeiro, Suporte...) do Messenger em equipe.
+    match /queues/{queueId} {
+      allow read: if isStaff();
+      allow write: if isAdmin() || hasPermission('manageQueues');
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isStaff();
+      // Ofertas de checkout (Order Bump / Upsell / Downsell)
+      match /bump/{offerId} {
+        allow read: if true;
+        allow write: if isStaff();
+      }
+      match /upsell/{offerId} {
+        allow read: if true;
+        allow write: if isStaff();
+      }
+      match /downsell/{offerId} {
+        allow read: if true;
+        allow write: if isStaff();
+      }
+    }
+
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /boxMonthShowcase/{docId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    // Taxonomia do catálogo (categorias, tags, marcas) — vitrine lê; admin escreve.
+    match /productCategories/{docId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /productTags/{docId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /productBrands/{docId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    // Vitrine de parceiros (/partners) — leitura pública; CRUD admin/staff.
+    match /brandPartners/{partnerId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /settings/{docId} {
+      // creaboxAgent guarda tokens de IA (só staff). evolution guarda a apiKey/baseUrl
+      // global do WhatsApp — era `allow read: if true` (público, sem auth — bug real).
+      // NÃO pode virar `if false`: resolveEvolutionConfig() (src/@mock-api/api/services/
+      // evolutionConfig.ts) é lido direto do browser por TODO o fluxo client-side atual do
+      // Evolution API (callEvolutionAPI.ts) — isso fica fora de escopo pra replataformar
+      // agora (decisão explícita: Evolution API client-side continua como está). Por isso
+      // o fix aqui é nivelar com a mesma proteção de instances/{id}: isStaff(), não bloquear.
+      // integrations guarda apiKey/apiKeys (Vindi/Asaas) + password (SMTP) — também era
+      // `if true` (Fase 7 do Integration Hub). O guest checkout não lê mais este doc
+      // direto: usa getPublicIntegrationSettings() → GET /api/v1/ecommerce/integrations/public
+      // no api-checkout (segredos nunca saem do servidor).
+      // Demais settings seguem públicos (legado — ex. notifications, lido no checkout guest).
+      // store: identidade pública da loja (logo, CNPJ, redes) — sem segredos.
+      // referralWhatsappTemplates: non-secret copy, same public read as other
+      // non-evolution settings; write stays staff-only (admin CRUD / seed).
+      allow read: if (docId == 'evolution' || docId == 'creaboxAgent' || docId == 'integrations')
+        ? isStaff()
+        : true;
+      allow write: if docId == 'evolution'
+        ? isAdmin()
+        : (docId == 'creaboxAgent' ? isAdmin() : isStaff());
+      match /{document=**} {
+        allow read, write: if isStaff();
+      }
+    }
+
+    // Segredos por instância multi-provider (Evolution/Evolution GO/Meta Cloud API) —
+    // nunca lido/escrito por client SDK, só Admin SDK (Cloud Functions callables).
+    match /instanceSecrets/{instanceId} {
+      allow read, write: if false;
+    }
+
+    // Sessões de chat do CREABOX Agent (memória das últimas conversas)
+    match /creaboxAgentSessions/{sessionId} {
+      allow create: if isSignedIn()
+        && isStaff()
+        && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if isSignedIn()
+        && isStaff()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /customers/{customerId} {
+      // Create só Admin SDK / staff — guest checkout via POST /checkout/firestore
+      // isFilialScoped() fica contido em isStaff(); canReadCustomerAsFilial() é
+      // sub-conjunto — listado explicitamente para dar acesso à filial.
+      allow read: if isAdmin()
+        || (!isFilialScoped() && isStaff())
+        || canReadCustomerAsFilial()
+        || ownsCustomerDoc();
+      allow create: if isStaff();
+      allow update: if isStaff() || ownsCustomerDoc();
+      allow delete: if isStaff();
+
+      match /interactions/{id} {
+        allow read, write: if isStaff();
+      }
+      match /quizzes/{id} {
+        allow read, write: if isStaff() || isSignedIn();
+      }
+      match /instances/{instanceId}/{document=**} {
+        allow read, write: if isStaff();
+      }
+    }
+
+    match /orders/{orderId} {
+      // Admins e staff não-scoped mantêm acesso amplo.
+      // Staff filial-scoped só lê orders onde filialId está na sua lista.
+      // Indicador (Indique e Ganhe) lê pedidos atribuídos via cart.referral.id.
+      allow read: if isAdmin()
+        || (!isFilialScoped() && isStaff())
+        || canReadOrderAsFilial()
+        || ownsOrder()
+        || isOrderReferrer();
+      allow create: if isStaff();
+      allow update: if isStaff() || ownsOrder();
+      allow delete: if isStaff();
+    }
+
+    match /subscriptions/{subscriptionId} {
+      // Mesmo padrão de orders: staff filial-scoped só lê docs da sua filial.
+      // TODO(Task-8): subscription docs must include a `filialId` field at creation
+      // time for canReadOrderAsFilial() scoping to work. Ensure orderSlice subscription
+      // persist calls write `filialId` alongside the subscription payload.
+      allow read: if isAdmin()
+        || (!isFilialScoped() && isStaff())
+        || canReadOrderAsFilial()
+        || ownsSubscription();
+      allow create: if isStaff();
+      allow update: if isStaff() || ownsSubscription();
+      allow delete: if isStaff();
+    }
+
+    match /deliveries/{deliveryId} {
+      allow read: if isStaff() || isSignedIn();
+      allow create, update: if isStaff() || isSignedIn();
+      allow delete: if isStaff();
+    }
+
+    // Kit de Composição por Plano+Ciclo (tela Gestão de Entregas > Composição
+    // dos Ciclos). Leitura pública: vitrine `/o-que-vem-na-box` resolve os
+    // produtos do mês a partir deste cadastro (sem expor escrita).
+    // Admin SDK (api-checkout) não é afetado por estas regras.
+    match /planCycleCompositions/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    // Log da fila de lote Bling (aba "Fila de Envio" > "Logs da Fila") — só
+    // leitura client-side; toda escrita vem do backend (api-checkout, Admin
+    // SDK, não afetado por estas regras). Mesmo motivo do comentário acima:
+    // sem match explícito, cai no catch-all `if false` do fim do arquivo.
+    match /blingQueueLogs/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // Alerta de discrepância de estoque (Épico 5) — webhook stock.*/
+    // virtual_stock.* do Bling grava aqui (Admin SDK); só leitura client-side.
+    match /stockAlerts/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /carts/{cartId} {
+      // Carrinho guest: create por id opaco (GUID), sem vínculo de dono.
+      // Confirmado no código-cliente: cada save gera um GUID novo (nunca
+      // reaproveita cartId existente) — update client-side nunca acontece
+      // de fato, então fechar aqui não quebra o fluxo real.
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.id == cartId
+        && request.resource.data.keys().hasOnly(['id', 'customer', 'cart', 'createdAt']);
+      allow update: if false;
+      allow delete: if isStaff() || isSignedIn();
+    }
+
+    match /abandoned/{id} {
+      // Tracking de carrinho abandonado (guest, sem auth). Create aceita o
+      // payload livre do funil (customer/cart/pixel), mas só como PENDING —
+      // não dá pra forjar um registro já "convertido". Update público só
+      // faz a transição PENDING/NOTIFIED -> CONVERTED (checkout / listagem).
+      // Staff (admin recoveries) pode atualizar logs/attempts e excluir.
+      allow create: if request.resource.data.status == 'PENDING';
+      allow update: if isStaff()
+        || (
+          resource.data.status in ['PENDING', 'NOTIFIED']
+          && request.resource.data.status == 'CONVERTED'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'status',
+              'convertedAt',
+              'conversionReason',
+              'conversionRefId',
+              'updatedAt'
+            ])
+        );
+      allow get: if isStaff()
+        || (
+          isSignedIn()
+          && resource.data.cart.referral.id is string
+          && ownsCustomerId(resource.data.cart.referral.id)
+        );
+      allow list: if isStaff()
+        || (
+          isSignedIn()
+          && resource.data.cart.referral.id is string
+          && ownsCustomerId(resource.data.cart.referral.id)
+        );
+      allow delete: if isStaff();
+    }
+
+    match /couponUsages/{id} {
+      // Nenhum caller client-side cria estes docs (só leitura via query,
+      // gate isStaff() já existente) — registro real é feito por Admin SDK,
+      // que não passa por estas regras. Fechar create público.
+      allow create: if isStaff();
+      allow get: if isStaff();
+      allow list: if isStaff();
+      allow update, delete: if isStaff();
+    }
+
+    match /otp_codes/{codeId} {
+      // Somente Admin SDK (api-checkout). Client nunca lê/escreve.
+      allow read, write: if false;
+    }
+
+    match /access_guards/{guardId} {
+      // Lockout IP/identidade — somente Admin SDK (api-checkout).
+      allow read, write: if false;
+    }
+
+    match /favorites/{uid} {
+      allow read, write: if isOwnerUid(uid) || isStaff();
+    }
+
+    match /notifications/{id} {
+      allow read, update: if isStaff() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isStaff() || isSignedIn();
+      allow delete: if isStaff();
+    }
+
+    match /specialist_requests/{id} {
+      allow read: if isOwnerUid(resource.data.uid) || isStaff();
+      // Criação ocorre apenas pela API autenticada: ela confirma assinatura
+      // ou acesso pago antes de registrar PII e notificar o especialista.
+      allow create: if isStaff();
+      allow update, delete: if isStaff();
+    }
+
+    match /specialist_accesses/{id} {
+      allow read: if isOwnerUid(resource.data.uid) || isStaff();
+      allow write: if isStaff();
+    }
+
+    match /specialist_reviews/{id} {
+      function ownsVerifiedRequest() {
+        let appointment = get(/databases/$(database)/documents/specialist_requests/$(id)).data;
+        return isSignedIn() && appointment.uid == request.auth.uid
+          && appointment.status == 'completed' && appointment.isClassVerified == true;
+      }
+
+      allow read: if resource.data.status == 'approved'
+        || isOwnerUid(resource.data.uid) || isStaff();
+      // Transactions must be able to read an absent deterministic review document.
+      allow get: if ownsVerifiedRequest();
+      allow create: if isStaff() || (
+        ownsVerifiedRequest()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'requestId', 'teacherId', 'rating', 'comment', 'status',
+          'isClassVerified', 'testimonialApproved', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.requestId == id
+        && request.resource.data.teacherId == get(/databases/$(database)/documents/specialist_requests/$(id)).data.teacherId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.isClassVerified == true
+        && request.resource.data.testimonialApproved == false
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() > 0 && request.resource.data.comment.size() <= 2000
+        && request.resource.data.comment.matches('.*[^\\s].*')
+        && request.resource.data.createdAt == request.time
+      );
+      allow update, delete: if isStaff();
+    }
+
+    match /product_reviews/{id} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isStaff() ||
+        (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    match /transactions/{id} {
+      // Extrato do indicador: uid pode ser auth uid OU customer id (legado).
+      allow read: if isStaff() ||
+        (isSignedIn() && resource.data.uid == request.auth.uid) ||
+        (
+          isSignedIn()
+          && resource.data.uid is string
+          && ownsCustomerId(resource.data.uid)
+        );
+      allow write: if isStaff();
+    }
+
+    match /loyalty_points_history/{id} {
+      allow read: if isStaff() || isSignedIn();
+      allow write: if isStaff();
+    }
+
+    match /instances/{instanceId} {
+      allow read: if isStaff() || isOwnReferralInstance();
+      allow create: if isStaff() || isCreatingOwnReferralInstance();
+      allow update: if isStaff() || isUpdatingOwnReferralInstance();
+      allow delete: if isStaff() || isOwnReferralInstance();
+      match /{document=**} {
+        allow read, write: if isStaff() || ownsReferralInstanceById(instanceId);
+      }
+    }
+
+    // Tombstones de exclusão de instância WhatsApp — impede o sync Evolution GO
+    // de recriar instances/{id} após delete intencional.
+    match /deletedInstances/{instanceId} {
+      allow read, write: if isStaff();
+    }
+
+    match /campaigns/{id} {
+      allow read, write: if isStaff() ||
+        (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isStaff() || isSignedIn();
+    }
+
+    match /contacts/{id} {
+      allow read, write: if isStaff();
+    }
+
+    match /leads/{id} {
+      allow read, write: if isStaff();
+    }
+
+    match /leadInteractions/{id} {
+      allow read, write: if isStaff();
+    }
+
+    match /whatsapp_messages_templates/{id} {
+      allow read, write: if isStaff();
+    }
+
+    match /flows/{id} {
+      allow read, write: if isStaff();
+    }
+
+    match /flow_triggers/{id} {
+      allow read, write: if isStaff();
+    }
+
+    match /flow_sessions/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /flow_logs/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /quizzes/{id} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+
+    match /courses/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /courseDetails/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /courseSteps/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /teachers/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /userCourseProgress/{id} {
+      allow read, write: if isStaff() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn();
+    }
+    match /courseRatings/{id} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+    match /stepRatings/{id} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /scrumboard/{document=**} {
+      allow read, write: if isSignedIn();
+    }
+    match /calendarLabels/{id} {
+      allow read, write: if isSignedIn();
+    }
+    match /events/{id} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /supplements/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /supplementSchedules/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /supplementIntakes/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /notificationLogs/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /scheduledNotifications/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /userHabits/{id} {
+      allow read, write: if isStaff() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn();
+    }
+    match /habitCompletions/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /skippedHabits/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /userProgress/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /achievements/{id} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+    match /userAchievements/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+    match /challenges/{id} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+    match /userChallenges/{id} {
+      allow read, write: if isStaff() || isSignedIn();
+    }
+
+    // Coleção de filiais (lojas/branches do tenant).
+    // Leitura: qualquer staff; escrita: somente super-admin (francisco@ds3i.com.br).
+    match /filiais/{filialId} {
+      allow read: if isStaff();
+      allow create, update, delete: if isSignedIn() && request.auth.token.email == 'francisco@ds3i.com.br';
+    }
+
+    // === Deny everything else ===
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }
