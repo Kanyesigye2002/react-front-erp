@@ -62,6 +62,7 @@ Menu: seções com `subheader` (Overview / Management / Financeiro / Administra�
 
 ## Feito
 
+- **Firestore rules merge (2026-11-30):** CREABOX + ERP/PDV united in `firestore.rules`; CREABOX repo no longer deploys rules. Smoke both apps after deploy.
 - Fundação: Auth claims, offline Firestore, rules tenant + platformAdmin
 - CRUD suppliers/products (DataGrid + CardHeader); Account avatar+Phone BR
 - Platform admin UI + Cloud Functions (`createEnterprise`, `inviteMember`, `setMemberClaims`, …)

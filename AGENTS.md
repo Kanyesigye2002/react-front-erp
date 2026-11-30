@@ -6,6 +6,7 @@
 - **Backend / Persistência (Oficial):**
   - **Firebase Auth:** `CONFIG.auth.method = 'firebase'` (entrada `/auth/sign-in`). Nunca reativar Auth0, Amplify, Supabase ou JWT mock.
   - **Cloud Firestore (Offline-first):** Persistência IndexedDB ativa (`src/lib/firebase.ts`). Dados isolados por tenant em `enterprises/{enterpriseId}/...` (campos e coleções sempre em **inglês**).
+  - **Firestore rules (shared project `checkout-shop-b5bb3`):** canonical file is root `firestore.rules` (ERP/PDV + CREABOX path-union). Deploy **only** from this repo: `firebase deploy --only firestore:rules --project checkout-shop-b5bb3`. Do **not** deploy rules from `fuse/ds3i-pay` (indexes only there). Spec: `docs/superpowers/specs/2026-11-30-firestore-rules-merge-creabox-erp-design.md`.
   - **Cloud Functions v2 (`functions/index.js`):** Operações privilegiadas (`createEnterprise`, `updateEnterprise`, `inviteMember`, `setMemberClaims`, e futuras validações de desconto/sangria/fechamento de caixa).
   - **Firebase Storage (`storage.rules`):** Avatares (`enterprises/{enterpriseId}/members/{uid}/avatar.*`) e anexos/imagens de produtos.
   - *Nota:* Qualquer menção a NestJS/PostgreSQL em documentos antigos é apenas referência histórica/opcional de Fase 5; toda implementação atual e do PDV/Beneficiamento é **100% Firebase (Auth + Firestore + Functions + Storage)**.
