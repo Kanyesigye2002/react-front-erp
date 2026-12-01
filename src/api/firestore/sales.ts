@@ -42,6 +42,7 @@ export type SaleItem = {
   unitPrice: number;
   unitCost: number;
   lineTotal: number;
+  lineDiscount?: number;
   batchId?: string;
   lotCode?: string;
   batchCurrentRemaining?: number;
@@ -114,6 +115,8 @@ function optStr(val: unknown): string | undefined {
 }
 
 function mapSaleItem(raw: Record<string, unknown>): Omit<SaleItem, 'batchCurrentRemaining'> {
+  const lineDiscount = Number(raw.lineDiscount ?? 0);
+
   return {
     productId: String(raw.productId ?? ''),
     productName: String(raw.productName ?? ''),
@@ -125,6 +128,7 @@ function mapSaleItem(raw: Record<string, unknown>): Omit<SaleItem, 'batchCurrent
     lineTotal: Number(raw.lineTotal ?? 0),
     batchId: optStr(raw.batchId),
     lotCode: optStr(raw.lotCode),
+    ...(lineDiscount > 0 ? { lineDiscount } : {}),
   };
 }
 
