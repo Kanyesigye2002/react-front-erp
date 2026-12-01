@@ -21,7 +21,6 @@ import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 import CardHeader from '@mui/material/CardHeader';
 import Typography from '@mui/material/Typography';
-import ButtonBase from '@mui/material/ButtonBase';
 import LoadingButton from '@mui/lab/LoadingButton';
 import ListItemText from '@mui/material/ListItemText';
 import InputAdornment from '@mui/material/InputAdornment';
@@ -54,7 +53,11 @@ import { Scrollbar } from 'src/components/scrollbar';
 import { CustomTabs } from 'src/components/custom-tabs';
 import { EmptyContent } from 'src/components/empty-content';
 import { CustomBreadcrumbs } from 'src/components/custom-breadcrumbs';
-import { PaymentMethodIcon, PaymentBrandLogos } from 'src/components/payment-method-icon';
+import {
+  PaymentBrandLogos,
+  PaymentMethodIcon,
+  PAYMENT_METHOD_BRANDS,
+} from 'src/components/payment-method-icon';
 
 import { CustomerListDialog } from 'src/sections/customer/customer-list-dialog';
 import { IncrementerButton } from 'src/sections/product/components/incrementer-button';
@@ -65,13 +68,10 @@ import { useAuthContext } from 'src/auth/hooks';
 import { ProductListDialog } from '../product-list-dialog';
 import {
   pickFifoBatch,
+  PAYMENT_METHODS,
   generateSaleCode,
   calculatePosTotals,
 } from '../pos-calculator';
-import {
-  PAYMENT_METHOD_META,
-  PaymentMethodListDialog,
-} from '../payment-method-list-dialog';
 
 // ----------------------------------------------------------------------
 
@@ -98,8 +98,6 @@ export function PosCheckoutView() {
   const customerPicker = useBoolean();
   const quickCustomerModal = useBoolean();
   const productCatalogModal = useBoolean();
-
-  const [activePaymentIdx, setActivePaymentIdx] = useState<number | null>(null);
 
   const enterpriseId = user?.enterpriseId as string | undefined;
   const isAdmin = Boolean(user?.platformAdmin) || user?.role === 'admin';
@@ -841,7 +839,14 @@ export function PosCheckoutView() {
                         <IconButton
                           color="error"
                           title="Desvincular cliente"
-                          onClick={() => setSelectedCustomer(null)}
+                          onClick={() => {
+                            setSelectedCustomer(null);
+                            setPayments((prev) =>
+                              prev.map((p) =>
+                                p.method === 'credit_tab' ? { ...p, method: 'pix' } : p
+                              )
+                            );
+                          }}
                         >
                           <Iconify icon="mingcute:close-line" />
                         </IconButton>
@@ -1027,10 +1032,6 @@ export function PosCheckoutView() {
                 <Stack spacing={2.5} sx={{ p: 3 }}>
                   {/* Payment Methods (Account Billing reference style) */}
                   {payments.map((payment, idx) => {
-                    const meta = PAYMENT_METHOD_META[payment.method] || PAYMENT_METHOD_META.cash;
-                    const methodLabel = t(`pos.paymentMethods.${payment.method}`, {
-                      defaultValue: meta.defaultLabel,
-                    });
                     const supportsInstallments =
                       payment.method === 'credit_card' || payment.method === 'credit_tab';
                     const currentInstallments = payment.installments || 1;
@@ -1039,7 +1040,6 @@ export function PosCheckoutView() {
 
                     return (
                       <Stack key={idx} spacing={1.5}>
-                        {/* Billing-style row: Label + clickable ButtonBase (matching dashboard/user/account/billing) */}
                         <Grid container spacing={{ xs: 0.5, md: 2 }} alignItems="center">
                           <Grid xs={12} md={3} sx={{ color: 'text.secondary', typography: 'body2' }}>
                             {payments.length > 1 ? `Pagamento ${idx + 1}` : 'Pagar com'}
@@ -1051,32 +1051,72 @@ export function PosCheckoutView() {
                               justifyContent="space-between"
                               spacing={0.5}
                             >
-                              <ButtonBase
-                                onClick={() => setActivePaymentIdx(idx)}
-                                sx={{
-                                  typography: 'subtitle2',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 1,
-                                  py: 0.5,
-                                  px: 0.75,
-                                  borderRadius: 0.75,
-                                  color: 'text.primary',
-                                  '&:hover': {
-                                    color: 'text.secondary',
-                                    bgcolor: 'action.hover',
+                              <TextField
+                                select
+                                fullWidth
+                                size="small"
+                                value={payment.method}
+                                onChange={(e) => {
+                                  const method = e.target.value as PaymentMethod;
+                                  if (method === 'credit_tab' && !selectedCustomer) return;
+                                  const next = [...payments];
+                                  const installmentMethods =
+                                    method === 'credit_card' || method === 'credit_tab';
+                                  next[idx] = {
+                                    ...next[idx],
+                                    method,
+                                    amount:
+                                      payments.length === 1
+                                        ? summary.total
+                                        : next[idx].amount || summary.total,
+                                    installments: installmentMethods
+                                      ? next[idx].installments || 1
+                                      : undefined,
+                                  };
+                                  setPayments(next);
+                                }}
+                                SelectProps={{
+                                  renderValue: (selected) => {
+                                    const method = selected as PaymentMethod;
+                                    const meta = PAYMENT_METHOD_BRANDS[method];
+                                    const label = t(`pos.paymentMethods.${method}`, {
+                                      defaultValue: meta.defaultLabel,
+                                    });
+                                    return (
+                                      <Stack direction="row" alignItems="center" spacing={1}>
+                                        <PaymentMethodIcon method={method} size={22} />
+                                        <span>{label}</span>
+                                        <PaymentBrandLogos method={method} size={18} />
+                                      </Stack>
+                                    );
                                   },
                                 }}
                               >
-                                <PaymentMethodIcon method={payment.method} size={22} />
-                                {methodLabel}
-                                <PaymentBrandLogos method={payment.method} size={18} />
-                                <Iconify
-                                  icon="eva:arrow-ios-downward-fill"
-                                  width={16}
-                                  sx={{ color: 'text.disabled', ml: 0.25 }}
-                                />
-                              </ButtonBase>
+                                {PAYMENT_METHODS.map((method) => {
+                                  const meta = PAYMENT_METHOD_BRANDS[method];
+                                  const label = t(`pos.paymentMethods.${method}`, {
+                                    defaultValue: meta.defaultLabel,
+                                  });
+                                  const disabled =
+                                    method === 'credit_tab' && !selectedCustomer;
+                                  return (
+                                    <MenuItem key={method} value={method} disabled={disabled}>
+                                      <Stack direction="row" alignItems="center" spacing={1}>
+                                        <PaymentMethodIcon method={method} size={22} />
+                                        <Box>
+                                          <Typography variant="body2">{label}</Typography>
+                                          {disabled && (
+                                            <Typography variant="caption" color="text.secondary">
+                                              {t('pos.creditTabNeedsCustomer')}
+                                            </Typography>
+                                          )}
+                                        </Box>
+                                        <PaymentBrandLogos method={method} size={18} />
+                                      </Stack>
+                                    </MenuItem>
+                                  );
+                                })}
+                              </TextField>
 
                               {payments.length > 1 && (
                                 <IconButton
@@ -1367,33 +1407,6 @@ export function PosCheckoutView() {
         }}
       />
 
-      {/* Payment Method Selection Modal */}
-      <PaymentMethodListDialog
-        open={activePaymentIdx !== null}
-        onClose={() => setActivePaymentIdx(null)}
-        selected={
-          activePaymentIdx !== null && payments[activePaymentIdx]
-            ? payments[activePaymentIdx].method
-            : 'pix'
-        }
-        onSelect={(method) => {
-          if (activePaymentIdx === null) return;
-          const next = [...payments];
-          const supportsInstallments = method === 'credit_card' || method === 'credit_tab';
-          next[activePaymentIdx] = {
-            ...next[activePaymentIdx],
-            method,
-            amount:
-              payments.length === 1
-                ? summary.total
-                : (next[activePaymentIdx].amount || summary.total),
-            installments: supportsInstallments
-              ? next[activePaymentIdx].installments || 1
-              : undefined,
-          };
-          setPayments(next);
-        }}
-      />
     </>
   );
 }
