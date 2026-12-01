@@ -15,6 +15,7 @@ import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Avatar from '@mui/material/Avatar';
 import Divider from '@mui/material/Divider';
+import Tooltip from '@mui/material/Tooltip';
 import MenuItem from '@mui/material/MenuItem';
 import Grid from '@mui/material/Unstable_Grid2';
 import TextField from '@mui/material/TextField';
@@ -66,6 +67,7 @@ import { CustomerQuickNewDialog } from 'src/sections/customer/customer-quick-new
 import { useAuthContext } from 'src/auth/hooks';
 
 import { ProductListDialog } from '../product-list-dialog';
+import { usePosFocusMode } from '../pos-focus-mode-context';
 import {
   pickFifoBatch,
   PAYMENT_METHODS,
@@ -94,6 +96,9 @@ export function PosCheckoutView() {
   const { t } = useTranslate('common');
   const router = useRouter();
   const { user } = useAuthContext();
+  const { focused, setFocused } = usePosFocusMode();
+
+  useEffect(() => () => setFocused(false), [setFocused]);
 
   const customerPicker = useBoolean();
   const quickCustomerModal = useBoolean();
@@ -586,7 +591,22 @@ export function PosCheckoutView() {
             { name: t('pos.checkoutHeading') },
           ]}
           action={
-            <Stack direction="row" spacing={1.5}>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Tooltip title={focused ? t('pos.focusExit') : t('pos.focusEnter')}>
+                <IconButton
+                  color={focused ? 'primary' : 'default'}
+                  onClick={() => setFocused(!focused)}
+                  aria-label={focused ? t('pos.focusExit') : t('pos.focusEnter')}
+                >
+                  <Iconify
+                    icon={
+                      focused
+                        ? 'solar:quit-full-screen-square-bold'
+                        : 'solar:full-screen-square-bold'
+                    }
+                  />
+                </IconButton>
+              </Tooltip>
               <Button
                 component={RouterLink}
                 href={paths.dashboard.cash.root}

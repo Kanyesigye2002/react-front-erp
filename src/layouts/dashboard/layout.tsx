@@ -19,6 +19,11 @@ import { bulletColor } from 'src/components/nav-section';
 import { useSettingsContext } from 'src/components/settings';
 import { PwaInstallButton } from 'src/components/pwa-install-button/pwa-install-button';
 
+import {
+  usePosFocusMode,
+  PosFocusModeProvider,
+} from 'src/sections/pos/pos-focus-mode-context';
+
 import { useAuthContext } from 'src/auth/hooks';
 
 import { Main } from './main';
@@ -43,7 +48,16 @@ export type DashboardLayoutProps = {
   };
 };
 
-export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
+export function DashboardLayout(props: DashboardLayoutProps) {
+  return (
+    <PosFocusModeProvider>
+      <DashboardLayoutContent {...props} />
+    </PosFocusModeProvider>
+  );
+}
+
+function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
+  const { focused: posFocused } = usePosFocusMode();
   const theme = useTheme();
 
   const mobileNavOpen = useBoolean();
@@ -71,19 +85,22 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
 
   return (
     <>
-      <NavMobile
-        data={navData}
-        open={mobileNavOpen.value}
-        onClose={mobileNavOpen.onFalse}
-        cssVars={navColorVars.section}
-        slotProps={navSlotProps}
-      />
+      {!posFocused && (
+        <NavMobile
+          data={navData}
+          open={mobileNavOpen.value}
+          onClose={mobileNavOpen.onFalse}
+          cssVars={navColorVars.section}
+          slotProps={navSlotProps}
+        />
+      )}
 
       <LayoutSection
         /** **************************************
          * Header
          *************************************** */
         headerSection={
+          posFocused ? null : (
           <HeaderBase
             layoutQuery={layoutQuery}
             disableElevation={isNavVertical}
@@ -112,14 +129,15 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
                   <OfflineBanner />
                 </>
               ),
-              bottomArea: isNavHorizontal ? (
+              bottomArea:
+                posFocused || !isNavHorizontal ? null : (
                 <NavHorizontal
                   data={navData}
                   layoutQuery={layoutQuery}
                   cssVars={navColorVars.section}
                   slotProps={navSlotProps}
                 />
-              ) : null,
+              ),
             }}
             slotProps={{
               toolbar: {
@@ -161,12 +179,13 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
               },
             }}
           />
+          )
         }
         /** **************************************
          * Sidebar
          *************************************** */
         sidebarSection={
-          isNavHorizontal ? null : (
+          posFocused || isNavHorizontal ? null : (
             <NavVertical
               data={navData}
               isNavMini={isNavMini}
@@ -207,7 +226,11 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
                 easing: 'var(--layout-transition-easing)',
                 duration: 'var(--layout-transition-duration)',
               }),
-              pl: isNavMini ? 'var(--layout-nav-mini-width)' : 'var(--layout-nav-vertical-width)',
+              pl: posFocused
+                ? 0
+                : isNavMini
+                  ? 'var(--layout-nav-mini-width)'
+                  : 'var(--layout-nav-vertical-width)',
             },
           },
           ...sx,
