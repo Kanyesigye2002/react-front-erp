@@ -85,6 +85,7 @@ type CartRow = {
   qty: number;
   unitPrice: number;
   unitCost: number;
+  lineDiscount: number;
   batchId: string;
   lotCode: string;
 };
@@ -223,6 +224,7 @@ export function PosCheckoutView() {
             qty: 1,
             unitPrice,
             unitCost,
+            lineDiscount: 0,
             batchId: fifoBatch?.id || '',
             lotCode: fifoBatch?.lotCode || '',
           },
@@ -259,12 +261,6 @@ export function PosCheckoutView() {
   const handleQtyChange = (rowKey: string, nextQty: number) => {
     setCart((prev) =>
       prev.map((row) => (row.key === rowKey ? { ...row, qty: Math.max(1, nextQty) } : row))
-    );
-  };
-
-  const handlePriceChange = (rowKey: string, unitPrice: number) => {
-    setCart((prev) =>
-      prev.map((row) => (row.key === rowKey ? { ...row, unitPrice: Math.max(0, unitPrice) } : row))
     );
   };
 
@@ -335,6 +331,7 @@ export function PosCheckoutView() {
           qty: c.qty,
           unitPrice: c.unitPrice,
           unitCost: c.unitCost,
+          lineDiscount: c.lineDiscount,
         })),
         discountAmount,
         deliveryFee: effectiveDeliveryFee,
@@ -424,7 +421,9 @@ export function PosCheckoutView() {
           qty: Number(c.qty),
           unitPrice: Number(c.unitPrice),
           unitCost: Number(c.unitCost),
-          lineTotal: Math.round(c.qty * c.unitPrice * 100) / 100,
+          lineDiscount: Number(c.lineDiscount) || 0,
+          lineTotal:
+            Math.round(Math.max(0, c.qty * c.unitPrice - (c.lineDiscount || 0)) * 100) / 100,
           batchId: c.batchId || undefined,
           lotCode: c.lotCode || undefined,
           batchCurrentRemaining: batch?.remainingQty,
@@ -634,9 +633,8 @@ export function PosCheckoutView() {
           <Grid container spacing={3}>
             {/* Left column (md=8): Barcode Search + Cart with IncrementerButton (- 1 +) */}
             <Grid xs={12} md={8}>
-              <Stack spacing={3}>
-                <Card sx={{ p: 2.5 }}>
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                <Card>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ p: 2.5, pb: 0 }}>
                     <TextField
                       fullWidth
                       value={searchQuery}
@@ -646,7 +644,7 @@ export function PosCheckoutView() {
                       InputProps={{
                         startAdornment: (
                           <InputAdornment position="start">
-                            <Iconify icon="solar:qr-code-bold" sx={{ color: 'text.disabled' }} />
+                            <Iconify icon="solar:barcode-scan-bold-duotone" sx={{ color: 'text.disabled' }} />
                           </InputAdornment>
                         ),
                       }}
@@ -660,25 +658,8 @@ export function PosCheckoutView() {
                     >
                       Catálogo ({products.length})
                     </Button>
-                    {/* <Button
-                      variant="contained"
-                      disabled={!filteredCatalog.length}
-                      onClick={() => {
-                        if (filteredCatalog[0]) {
-                          handleAddProduct(filteredCatalog[0]);
-                          setSearchQuery('');
-                        }
-                      }}
-                      startIcon={<Iconify icon="mingcute:add-line" />}
-                      sx={{ flexShrink: 0 }}
-                    >
-                      {t('pos.addFirstMatch')}
-                    </Button> */}
                   </Stack>
-                </Card>
 
-                {/* Cart Card following CheckoutCartProduct + OrderDetailsItems */}
-                <Card>
                   <CardHeader
                     title={t('pos.cartTitle')}
                     subheader={t('pos.cartSubheader')}
@@ -788,12 +769,17 @@ export function PosCheckoutView() {
 
                             <TextField
                               type="number"
-                              label={t('pos.fields.unitPrice')}
-                              value={row.unitPrice}
-                              onChange={(e) =>
-                                handlePriceChange(row.key, Number(e.target.value))
-                              }
-                              helperText={row.unit ? `por ${row.unit}` : ' '}
+                              label={t('pos.fields.lineDiscount')}
+                              value={row.lineDiscount}
+                              onChange={(e) => {
+                                const gross = row.qty * row.unitPrice;
+                                const next = Math.min(gross, Math.max(0, Number(e.target.value) || 0));
+                                setCart((prev) =>
+                                  prev.map((r) =>
+                                    r.key === row.key ? { ...r, lineDiscount: next } : r
+                                  )
+                                );
+                              }}
                               InputLabelProps={{ shrink: true }}
                               inputProps={{ min: 0, step: 'any' }}
                               InputProps={{
@@ -816,7 +802,7 @@ export function PosCheckoutView() {
                                 pt: 2,
                               }}
                             >
-                              {fCurrency(row.qty * row.unitPrice)}
+                              {fCurrency(Math.max(0, row.qty * row.unitPrice - row.lineDiscount))}
                             </Box>
                           </Stack>
                         );
@@ -826,7 +812,6 @@ export function PosCheckoutView() {
 
                   {renderOrderTotals}
                 </Card>
-              </Stack>
             </Grid>
 
             {/* Right column (md=4): Customer + Discount (CheckoutSummary style) + Payment */}
