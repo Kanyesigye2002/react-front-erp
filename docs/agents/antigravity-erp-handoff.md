@@ -88,6 +88,7 @@ Menu: seções com `subheader` (Overview / Management / Financeiro / Administra�
 - **Slice F (Firestore rules × MemberPermissionKey):** `hasPerm` + defaults de operador; mapa 1:1 com PermissionGuard; ORs §8.1 (PDV FIFO / debt / settlement). Spec/plan em `docs/superpowers/{specs,plans}/2026-11-16-firestore-permission-rules*`
 - **Slice G (Extrato de caixa):** `buildCashLedger` (OPENING + movimentos, saldo corrido); `/dashboard/cash/ledger` com PeriodFilterBar + cards + DataGrid; guard `dre`. Spec/plan `docs/superpowers/{specs,plans}/2026-11-16-cash-ledger-extract*`
 - **Accrual DRE + Dashboard:** `buildAccrualDre` (receita PDV + CMV vendas + AP por `competenceDate`/`dreClass`); DRE sem sangria; Overview KPIs Receita/Despesas/Lucro + donut despesas; form AP com competência. Spec/plan `docs/superpowers/{specs,plans}/2026-11-16-accrual-dre-dashboard*`
+- **PDV UX (2026-12-01):** Card único bipar+carrinho; desconto R$/linha; Select pagamento; fiado só com cliente; focus mode esconde nav. Spec: `docs/superpowers/specs/2026-12-01-pos-checkout-ux-design.md`.
 
 ## Billing-A (SaaS Free/Pro/Ultra + Asaas) — código no repo
 
