@@ -7,14 +7,17 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Avatar from '@mui/material/Avatar';
 import Dialog from '@mui/material/Dialog';
-import Button from '@mui/material/Button';
+import Tooltip from '@mui/material/Tooltip';
 import TextField from '@mui/material/TextField';
+import IconButton from '@mui/material/IconButton';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { fNumber, fCurrency } from 'src/utils/format-number';
 import { getEffectiveProductPrice } from 'src/utils/product-pricing';
+
+import { useTranslate } from 'src/locales';
 
 import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
@@ -43,6 +46,7 @@ export function ProductListDialog({
   onSelectProduct,
   action,
 }: Props) {
+  const { t } = useTranslate('common');
   const [searchQuery, setSearchQuery] = useState('');
 
   const dataFiltered = products.filter((p) => {
@@ -83,9 +87,11 @@ export function ProductListDialog({
 
         <Stack direction="row" spacing={1}>
           {action}
-          <Button size="small" color="inherit" variant="outlined" onClick={onClose}>
-            Fechar
-          </Button>
+          <Tooltip title={t('pos.closeCatalog')}>
+            <IconButton onClick={onClose} aria-label={t('pos.closeCatalog')}>
+              <Iconify icon="solar:close-bold" />
+            </IconButton>
+          </Tooltip>
         </Stack>
       </Stack>
 
