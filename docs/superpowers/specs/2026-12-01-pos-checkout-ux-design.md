@@ -1,8 +1,8 @@
 # Design: PDV Checkout UX — bipar, carrinho, desconto linha, pagamento, focus mode
 
-**Date:** 2026-12-01  
-**Status:** Approved (awaiting user review of this file)  
-**Route:** `/dashboard/pos` (`PosCheckoutView`)  
+**Date:** 2026-12-01
+**Status:** Approved
+**Route:** `/dashboard/pos` (`PosCheckoutView`)
 **Approach:** Surgical UX in existing POS checkout (Approach 1)
 
 ## 1. Context
