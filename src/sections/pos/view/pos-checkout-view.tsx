@@ -260,7 +260,13 @@ export function PosCheckoutView() {
 
   const handleQtyChange = (rowKey: string, nextQty: number) => {
     setCart((prev) =>
-      prev.map((row) => (row.key === rowKey ? { ...row, qty: Math.max(1, nextQty) } : row))
+      prev.map((row) => {
+        if (row.key !== rowKey) return row;
+        const qty = Math.max(1, nextQty);
+        const gross = qty * row.unitPrice;
+        const lineDiscount = Math.min(gross, Math.max(0, row.lineDiscount));
+        return { ...row, qty, lineDiscount };
+      })
     );
   };
 
@@ -413,6 +419,8 @@ export function PosCheckoutView() {
     try {
       const saleItems: SaleItem[] = cart.map((c) => {
         const batch = batches.find((b) => b.id === c.batchId);
+        const gross = c.qty * c.unitPrice;
+        const ld = Math.min(gross, Math.max(0, Number(c.lineDiscount) || 0));
         return {
           productId: c.productId,
           productName: c.productName,
@@ -421,9 +429,8 @@ export function PosCheckoutView() {
           qty: Number(c.qty),
           unitPrice: Number(c.unitPrice),
           unitCost: Number(c.unitCost),
-          lineDiscount: Number(c.lineDiscount) || 0,
-          lineTotal:
-            Math.round(Math.max(0, c.qty * c.unitPrice - (c.lineDiscount || 0)) * 100) / 100,
+          lineDiscount: ld > 0 ? ld : 0,
+          lineTotal: Math.round((gross - ld) * 100) / 100,
           batchId: c.batchId || undefined,
           lotCode: c.lotCode || undefined,
           batchCurrentRemaining: batch?.remainingQty,
