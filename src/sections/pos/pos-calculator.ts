@@ -36,8 +36,12 @@ export type PosPaymentInput = {
 export type PosTotalsSummary = {
   subtotal: number;
   discountAmount: number;
+  /** Order-level discount % of subtotal (after line discounts); matches UI next to discountAmount. */
   discountPercent: number;
+  /** Combined line + order discount % of catalog gross; used for role cap checks only. */
+  combinedDiscountPercent: number;
   maxAllowedDiscountPercent: number;
+  /** Whether combinedDiscountPercent is within the cashier role limit. */
   discountAllowed: boolean;
   deliveryFee: number;
   surchargeAmount: number;
@@ -116,10 +120,13 @@ export function calculatePosTotals(params: {
   const discountAmount = round2(Math.min(subtotal, rawOrderDiscount));
   const totalDiscountMoney = round2(lineDiscountsTotal + discountAmount);
   const discountPercent =
+    subtotal > 0 ? round2((discountAmount / subtotal) * 100) : 0;
+  const combinedDiscountPercent =
     catalogGross > 0 ? round2((totalDiscountMoney / catalogGross) * 100) : 0;
 
   const maxAllowedDiscountPercent = getMaxDiscountPercentForRole(params.role);
-  const discountAllowed = discountPercent <= maxAllowedDiscountPercent + 0.0001;
+  const discountAllowed =
+    combinedDiscountPercent <= maxAllowedDiscountPercent + 0.0001;
 
   const deliveryFee = round2(Math.max(0, Number(params.deliveryFee) || 0));
   const surchargeAmount = round2(Math.max(0, Number(params.surchargeAmount) || 0));
@@ -145,6 +152,7 @@ export function calculatePosTotals(params: {
     subtotal,
     discountAmount,
     discountPercent,
+    combinedDiscountPercent,
     maxAllowedDiscountPercent,
     discountAllowed,
     deliveryFee,

@@ -380,7 +380,7 @@ export function PosCheckoutView() {
     if (!summary.discountAllowed) {
       toast.error(
         t('pos.errorDiscountLimit', {
-          percent: summary.discountPercent,
+          percent: summary.combinedDiscountPercent,
           max: summary.maxAllowedDiscountPercent,
         })
       );
@@ -1314,7 +1314,7 @@ export function PosCheckoutView() {
                   {!summary.discountAllowed && (
                     <Alert severity="error">
                       {t('pos.errorDiscountLimit', {
-                        percent: summary.discountPercent,
+                        percent: summary.combinedDiscountPercent,
                         max: summary.maxAllowedDiscountPercent,
                       })}
                     </Alert>

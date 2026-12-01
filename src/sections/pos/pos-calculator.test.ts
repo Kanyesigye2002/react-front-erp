@@ -155,6 +155,8 @@ describe('calculatePosTotals', () => {
     expect(ok.discountAllowed).toBe(true);
     expect(ok.subtotal).toBe(98); // after line discount only
     expect(ok.discountAmount).toBe(3); // order-level field unchanged semantics
+    expect(ok.discountPercent).toBe(3.06);
+    expect(ok.combinedDiscountPercent).toBe(5);
   });
 });
 
