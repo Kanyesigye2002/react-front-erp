@@ -108,6 +108,54 @@ describe('calculatePosTotals', () => {
     });
     expect(managerResult.discountAllowed).toBe(true);
   });
+
+  it('reduces subtotal by per-line lineDiscount (R$)', () => {
+    const summary = calculatePosTotals({
+      items: [
+        { productId: 'p1', qty: 2, unitPrice: 25, unitCost: 10, lineDiscount: 5 }, // gross 50 - 5 = 45
+      ],
+      discountAmount: 0,
+      payments: [{ method: 'pix', amount: 45 }],
+      role: 'admin',
+    });
+
+    expect(summary.subtotal).toBe(45);
+    expect(summary.total).toBe(45);
+  });
+
+  it('clamps lineDiscount so line total never goes negative', () => {
+    const summary = calculatePosTotals({
+      items: [
+        { productId: 'p1', qty: 1, unitPrice: 10, unitCost: 2, lineDiscount: 999 },
+      ],
+      discountAmount: 0,
+      payments: [{ method: 'pix', amount: 0 }],
+      role: 'admin',
+    });
+
+    expect(summary.subtotal).toBe(0);
+  });
+
+  it('counts line + order discounts against catalog gross for operator 5% cap', () => {
+    // catalogGross = 100; max 5% = 5
+    const over = calculatePosTotals({
+      items: [{ productId: 'p1', qty: 1, unitPrice: 100, unitCost: 40, lineDiscount: 3 }],
+      discountAmount: 3, // total discount money 6 > 5
+      payments: [{ method: 'pix', amount: 94 }],
+      role: 'operador',
+    });
+    expect(over.discountAllowed).toBe(false);
+
+    const ok = calculatePosTotals({
+      items: [{ productId: 'p1', qty: 1, unitPrice: 100, unitCost: 40, lineDiscount: 2 }],
+      discountAmount: 3, // total 5 == 5%
+      payments: [{ method: 'pix', amount: 95 }],
+      role: 'operador',
+    });
+    expect(ok.discountAllowed).toBe(true);
+    expect(ok.subtotal).toBe(98); // after line discount only
+    expect(ok.discountAmount).toBe(3); // order-level field unchanged semantics
+  });
 });
 
 describe('generateSaleCode', () => {

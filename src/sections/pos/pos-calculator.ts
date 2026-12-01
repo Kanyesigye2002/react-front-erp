@@ -25,6 +25,7 @@ export type PosCartItemInput = {
   qty: number;
   unitPrice: number;
   unitCost: number;
+  lineDiscount?: number;
 };
 
 export type PosPaymentInput = {
@@ -83,13 +84,25 @@ export function calculatePosTotals(params: {
   payments: PosPaymentInput[];
   role?: TenantRole | string | null;
 }): PosTotalsSummary {
-  const subtotal = round2(
+  const catalogGross = round2(
     params.items.reduce((acc, item) => {
       const qty = Math.max(0, Number(item.qty) || 0);
       const price = Math.max(0, Number(item.unitPrice) || 0);
       return acc + qty * price;
     }, 0)
   );
+
+  const lineDiscountsTotal = round2(
+    params.items.reduce((acc, item) => {
+      const qty = Math.max(0, Number(item.qty) || 0);
+      const price = Math.max(0, Number(item.unitPrice) || 0);
+      const gross = qty * price;
+      const ld = Math.min(gross, Math.max(0, Number(item.lineDiscount) || 0));
+      return acc + ld;
+    }, 0)
+  );
+
+  const subtotal = round2(Math.max(0, catalogGross - lineDiscountsTotal));
 
   const totalCost = round2(
     params.items.reduce((acc, item) => {
@@ -99,9 +112,11 @@ export function calculatePosTotals(params: {
     }, 0)
   );
 
-  const rawDiscount = Math.max(0, Number(params.discountAmount) || 0);
-  const discountAmount = round2(Math.min(subtotal, rawDiscount));
-  const discountPercent = subtotal > 0 ? round2((discountAmount / subtotal) * 100) : 0;
+  const rawOrderDiscount = Math.max(0, Number(params.discountAmount) || 0);
+  const discountAmount = round2(Math.min(subtotal, rawOrderDiscount));
+  const totalDiscountMoney = round2(lineDiscountsTotal + discountAmount);
+  const discountPercent =
+    catalogGross > 0 ? round2((totalDiscountMoney / catalogGross) * 100) : 0;
 
   const maxAllowedDiscountPercent = getMaxDiscountPercentForRole(params.role);
   const discountAllowed = discountPercent <= maxAllowedDiscountPercent + 0.0001;
