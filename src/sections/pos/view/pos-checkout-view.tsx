@@ -85,8 +85,14 @@ type CartRow = {
   imageUrl?: string;
   unit: string;
   qty: number;
+  /** Preço efetivo (já com promo do cadastro). */
   unitPrice: number;
+  /** Preço de tabela (salePrice) — só para UI tipo catálogo. */
+  basePrice: number;
   unitCost: number;
+  /** Badge de promo do produto (ex. -10%), só display. */
+  discountBadge: string | null;
+  /** Desconto R$ adicional no PDV — sempre 0 (promo vem no unitPrice). */
   lineDiscount: number;
   batchId: string;
   lotCode: string;
@@ -195,7 +201,8 @@ export function PosCheckoutView() {
   const handleAddProduct = useCallback(
     (product: Product) => {
       const fifoBatch = pickFifoBatch(batches, product.id);
-      const unitPrice = getEffectiveProductPrice(product).effectivePrice;
+      const pricing = getEffectiveProductPrice(product);
+      const unitPrice = pricing.effectivePrice;
       const unitCost = fifoBatch
         ? fifoBatch.unitCost
         : typeof product.costPrice === 'number'
@@ -226,6 +233,8 @@ export function PosCheckoutView() {
             unit: product.unit,
             qty: 1,
             unitPrice,
+            basePrice: pricing.basePrice,
+            discountBadge: pricing.discountBadge,
             unitCost,
             lineDiscount: 0,
             batchId: fifoBatch?.id || '',
@@ -599,11 +608,7 @@ export function PosCheckoutView() {
                   aria-label={focused ? t('pos.focusExit') : t('pos.focusEnter')}
                 >
                   <Iconify
-                    icon={
-                      focused
-                        ? 'solar:quit-full-screen-square-bold'
-                        : 'solar:full-screen-square-bold'
-                    }
+                    icon={focused ? 'solar:quit-full-screen-bold' : 'solar:full-screen-bold'}
                   />
                 </IconButton>
               </Tooltip>
@@ -792,32 +797,29 @@ export function PosCheckoutView() {
                               }
                             />
 
-                            <TextField
-                              type="number"
-                              label={t('pos.fields.lineDiscount')}
-                              value={row.lineDiscount}
-                              onChange={(e) => {
-                                const gross = row.qty * row.unitPrice;
-                                const next = Math.min(gross, Math.max(0, Number(e.target.value) || 0));
-                                setCart((prev) =>
-                                  prev.map((r) =>
-                                    r.key === row.key ? { ...r, lineDiscount: next } : r
-                                  )
-                                );
-                              }}
-                              InputLabelProps={{ shrink: true }}
-                              inputProps={{ min: 0, step: 'any' }}
-                              InputProps={{
-                                startAdornment: (
-                                  <InputAdornment position="start">
-                                    <Box component="span" sx={{ color: 'text.disabled' }}>
-                                      R$
-                                    </Box>
-                                  </InputAdornment>
-                                ),
-                              }}
-                              sx={{ width: 120 }}
-                            />
+                            {/* Preço / desconto do cadastro — display igual ao catálogo (sem input). */}
+                            <Stack alignItems="flex-end" spacing={0.25} sx={{ minWidth: 110, pt: 0.5 }}>
+                              {row.discountBadge && row.basePrice > row.unitPrice ? (
+                                <>
+                                  <Typography
+                                    variant="caption"
+                                    sx={{ textDecoration: 'line-through', color: 'text.disabled' }}
+                                  >
+                                    {fCurrency(row.basePrice)}
+                                  </Typography>
+                                  <Typography variant="subtitle2" color="success.main" sx={{ fontWeight: 700 }}>
+                                    {fCurrency(row.unitPrice)}
+                                  </Typography>
+                                  <Label color="success" variant="soft" sx={{ height: 22 }}>
+                                    {row.discountBadge}
+                                  </Label>
+                                </>
+                              ) : (
+                                <Typography variant="subtitle2" color="primary.main">
+                                  {fCurrency(row.unitPrice)}
+                                </Typography>
+                              )}
+                            </Stack>
 
                             <Box
                               sx={{
@@ -827,7 +829,7 @@ export function PosCheckoutView() {
                                 pt: 2,
                               }}
                             >
-                              {fCurrency(Math.max(0, row.qty * row.unitPrice - row.lineDiscount))}
+                              {fCurrency(row.qty * row.unitPrice)}
                             </Box>
                           </Stack>
                         );
