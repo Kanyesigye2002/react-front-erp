@@ -36,6 +36,7 @@ import { fPercent, fCurrency } from 'src/utils/format-number';
 import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 import { getEffectiveProductPrice } from 'src/utils/product-pricing';
 
+import { CONFIG } from 'src/config-global';
 import { useTranslate } from 'src/locales';
 import { createSale } from 'src/api/firestore/sales';
 import { DashboardContent } from 'src/layouts/dashboard';
@@ -53,6 +54,7 @@ import { Iconify } from 'src/components/iconify';
 import { Scrollbar } from 'src/components/scrollbar';
 import { CustomTabs } from 'src/components/custom-tabs';
 import { EmptyContent } from 'src/components/empty-content';
+import { SvgColor, svgColorClasses } from 'src/components/svg-color';
 import { CustomBreadcrumbs } from 'src/components/custom-breadcrumbs';
 import {
   PaymentBrandLogos,
@@ -98,13 +100,14 @@ type CartRow = {
   lotCode: string;
 };
 
+/** Survive accidental remount when toggling POS focus (layout chrome hide). */
+let savedPosCart: CartRow[] = [];
+
 export function PosCheckoutView() {
   const { t } = useTranslate('common');
   const router = useRouter();
   const { user } = useAuthContext();
   const { focused, setFocused } = usePosFocusMode();
-
-  useEffect(() => () => setFocused(false), [setFocused]);
 
   const customerPicker = useBoolean();
   const quickCustomerModal = useBoolean();
@@ -122,7 +125,12 @@ export function PosCheckoutView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const [cart, setCart] = useState<CartRow[]>([]);
+  const [cart, setCart] = useState<CartRow[]>(() => savedPosCart);
+
+  useEffect(() => {
+    savedPosCart = cart;
+  }, [cart]);
+
   const [enterprise, setEnterprise] = useState<Enterprise | null>(null);
   const [discountInput, setDiscountInput] = useState<string>('');
   const [discountAmount, setDiscountAmount] = useState<number>(0);
@@ -591,47 +599,66 @@ export function PosCheckoutView() {
 
   return (
     <>
-      <DashboardContent maxWidth="xl">
+      <DashboardContent
+        maxWidth="xl"
+        sx={focused ? { pt: 1, pb: 2 } : undefined}
+      >
         <CustomBreadcrumbs
-          heading={t('pos.checkoutHeading')}
-          links={[
-            { name: t('app.dashboard'), href: paths.dashboard.root },
-            { name: t('nav.pos'), href: paths.dashboard.pos.root },
-            { name: t('pos.checkoutHeading') },
-          ]}
+          heading={focused ? undefined : t('pos.checkoutHeading')}
+          links={
+            focused
+              ? []
+              : [
+                  { name: t('app.dashboard'), href: paths.dashboard.root },
+                  { name: t('nav.pos'), href: paths.dashboard.pos.root },
+                  { name: t('pos.checkoutHeading') },
+                ]
+          }
           action={
             <Stack direction="row" spacing={1.5} alignItems="center">
               <Tooltip title={focused ? t('pos.focusExit') : t('pos.focusEnter')}>
                 <IconButton
-                  color={focused ? 'primary' : 'default'}
                   onClick={() => setFocused(!focused)}
                   aria-label={focused ? t('pos.focusExit') : t('pos.focusEnter')}
+                  sx={{
+                    [`& .${svgColorClasses.root}`]: {
+                      background: (theme) =>
+                        focused
+                          ? `linear-gradient(135deg, ${theme.vars.palette.error.light} 0%, ${theme.vars.palette.error.main} 100%)`
+                          : `linear-gradient(135deg, ${theme.vars.palette.grey[500]} 0%, ${theme.vars.palette.grey[600]} 100%)`,
+                    },
+                  }}
                 >
-                  <Iconify
-                    icon={focused ? 'solar:quit-full-screen-bold' : 'solar:full-screen-bold'}
+                  <SvgColor
+                    src={`${CONFIG.site.basePath}/assets/icons/setting/${focused ? 'ic-exit-full-screen' : 'ic-full-screen'}.svg`}
+                    sx={{ width: 18, height: 18 }}
                   />
                 </IconButton>
               </Tooltip>
-              <Button
-                component={RouterLink}
-                href={paths.dashboard.cash.root}
-                variant="soft"
-                color="info"
-                startIcon={<Iconify icon="solar:wad-of-money-bold" />}
-              >
-                {t('nav.cash', { defaultValue: 'Fechar Caixa' })}
-              </Button>
-              <Button
-                component={RouterLink}
-                href={paths.dashboard.pos.sales}
-                variant="outlined"
-                startIcon={<Iconify icon="solar:history-bold" />}
-              >
-                {t('pos.viewSales')}
-              </Button>
+              {!focused && (
+                <Button
+                  component={RouterLink}
+                  href={paths.dashboard.cash.root}
+                  variant="soft"
+                  color="info"
+                  startIcon={<Iconify icon="solar:wad-of-money-bold" />}
+                >
+                  {t('nav.cash', { defaultValue: 'Fechar Caixa' })}
+                </Button>
+              )}
+              {!focused && (
+                <Button
+                  component={RouterLink}
+                  href={paths.dashboard.pos.sales}
+                  variant="outlined"
+                  startIcon={<Iconify icon="solar:history-bold" />}
+                >
+                  {t('pos.viewSales')}
+                </Button>
+              )}
             </Stack>
           }
-          sx={{ mb: { xs: 3, md: 5 } }}
+          sx={{ mb: focused ? 1 : { xs: 3, md: 5 } }}
         />
 
         {cashChecked && !openCashSession && (
@@ -729,7 +756,7 @@ export function PosCheckoutView() {
                           <Stack
                             key={row.key}
                             direction="row"
-                            alignItems="flex-start"
+                            alignItems="center"
                             spacing={2}
                             sx={{
                               p: 3,
@@ -744,7 +771,6 @@ export function PosCheckoutView() {
                               sx={{
                                 width: 48,
                                 height: 48,
-                                mt: 0.5,
                                 bgcolor: 'background.neutral',
                                 color: 'text.secondary',
                               }}
@@ -761,44 +787,54 @@ export function PosCheckoutView() {
                                 color: 'text.disabled',
                                 mt: 0.5,
                               }}
-                              sx={{ flex: 1, minWidth: 160, mt: 0.5 }}
+                              sx={{ flex: 1, minWidth: 160 }}
                             />
 
-                            <TextField
-                              select
-                              size="small"
-                              label={t('pos.fields.batch')}
-                              value={row.batchId}
-                              onChange={(e) => handleBatchChange(row.key, e.target.value)}
-                              sx={{ display: 'none', width: 185 }}
-                            >
-                              <MenuItem value="">{t('pos.noBatchAvailable')}</MenuItem>
-                              {productBatches.map((b) => (
-                                <MenuItem key={b.id} value={b.id}>
-                                  {b.lotCode} ({b.remainingQty} {b.unit})
-                                </MenuItem>
-                              ))}
-                            </TextField>
+                            {productBatches.length > 0 && (
+                              <TextField
+                                select
+                                size="small"
+                                label={t('pos.fields.batch')}
+                                value={row.batchId}
+                                onChange={(e) => handleBatchChange(row.key, e.target.value)}
+                                sx={{ width: 185 }}
+                              >
+                                <MenuItem value="">{t('pos.noBatchAvailable')}</MenuItem>
+                                {productBatches.map((b) => (
+                                  <MenuItem key={b.id} value={b.id}>
+                                    {b.lotCode} ({b.remainingQty} {b.unit})
+                                  </MenuItem>
+                                ))}
+                              </TextField>
+                            )}
 
-                            {/* IncrementerButton (- 1 +) sized medium (56px) matching unitPrice with helperText */}
-                            <IncrementerButton
-                              size="medium"
-                              quantity={row.qty}
-                              onDecrease={() => handleQtyChange(row.key, row.qty - 1)}
-                              onIncrease={() => handleQtyChange(row.key, row.qty + 1)}
-                              onDelete={() => handleRemoveCartRow(row.key)}
-                              disabledIncrease={
-                                typeof availableQty === 'number' && row.qty >= availableQty
-                              }
-                              helperText={
+                            <Box
+                              sx={{ alignSelf: 'center' }}
+                              title={
                                 typeof availableQty === 'number'
                                   ? `disp.: ${availableQty} ${row.unit}`
-                                  : ' '
+                                  : undefined
                               }
-                            />
+                            >
+                              <IncrementerButton
+                                size="medium"
+                                quantity={row.qty}
+                                onDecrease={() => handleQtyChange(row.key, row.qty - 1)}
+                                onIncrease={() => handleQtyChange(row.key, row.qty + 1)}
+                                onDelete={() => handleRemoveCartRow(row.key)}
+                                disabledIncrease={
+                                  typeof availableQty === 'number' && row.qty >= availableQty
+                                }
+                              />
+                            </Box>
 
                             {/* Preço / desconto do cadastro — display igual ao catálogo (sem input). */}
-                            <Stack alignItems="flex-end" spacing={0.25} sx={{ minWidth: 110, pt: 0.5 }}>
+                            <Stack
+                              alignItems="flex-end"
+                              justifyContent="center"
+                              spacing={0.25}
+                              sx={{ minWidth: 110, alignSelf: 'center' }}
+                            >
                               {row.discountBadge && row.basePrice > row.unitPrice ? (
                                 <>
                                   <Typography
@@ -821,16 +857,36 @@ export function PosCheckoutView() {
                               )}
                             </Stack>
 
-                            <Box
-                              sx={{
-                                width: 100,
-                                textAlign: 'right',
-                                typography: 'subtitle2',
-                                pt: 2,
-                              }}
-                            >
-                              {fCurrency(row.qty * row.unitPrice)}
-                            </Box>
+                            {(() => {
+                              const lineTotal = row.qty * row.unitPrice;
+                              const lineSavings =
+                                row.basePrice > row.unitPrice
+                                  ? (row.basePrice - row.unitPrice) * row.qty
+                                  : 0;
+
+                              return (
+                                <Stack
+                                  alignItems="flex-end"
+                                  justifyContent="center"
+                                  spacing={0.25}
+                                  sx={{ minWidth: 110, alignSelf: 'center' }}
+                                >
+                                  <Typography variant="subtitle2">{fCurrency(lineTotal)}</Typography>
+                                  {lineSavings > 0 && (
+                                    <Typography
+                                      variant="caption"
+                                      color="success.main"
+                                      sx={{ fontWeight: 600 }}
+                                    >
+                                      {t('pos.lineSavings', {
+                                        defaultValue: 'Economia {{amount}}',
+                                        amount: fCurrency(lineSavings),
+                                      })}
+                                    </Typography>
+                                  )}
+                                </Stack>
+                              );
+                            })()}
                           </Stack>
                         );
                       })}
@@ -1423,6 +1479,10 @@ export function PosCheckoutView() {
         onClose={productCatalogModal.onFalse}
         products={products}
         batches={batches}
+        cartQtyByProductId={cart.reduce<Record<string, number>>((acc, row) => {
+          acc[row.productId] = (acc[row.productId] ?? 0) + row.qty;
+          return acc;
+        }, {})}
         onSelectProduct={(prod) => {
           handleAddProduct(prod);
           toast.success(`${prod.name} adicionado ao carrinho`);

@@ -1,9 +1,9 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 /**
- * Module store (not React context) so layout + POS page always share the same
- * focus flag — context no-ops / duplicate providers previously made the toggle
- * look dead.
+ * Module store shared by layout + POS page.
+ * Immersive PDV mode is CSS-only (hide chrome + fixed Main) — browser
+ * documentElement.requestFullscreen caused a white screen / remount in this app.
  */
 let focusedState = false;
 const listeners = new Set<() => void>();

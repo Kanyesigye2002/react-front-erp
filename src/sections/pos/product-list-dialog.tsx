@@ -1,7 +1,7 @@
 import type { Batch } from 'src/api/firestore/batches';
 import type { Product } from 'src/api/firestore/products';
 
-import { useState, useCallback } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -10,14 +10,15 @@ import Dialog from '@mui/material/Dialog';
 import Tooltip from '@mui/material/Tooltip';
 import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
-import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
+import ButtonBase from '@mui/material/ButtonBase';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { fNumber, fCurrency } from 'src/utils/format-number';
 import { getEffectiveProductPrice } from 'src/utils/product-pricing';
 
 import { useTranslate } from 'src/locales';
+import { varAlpha } from 'src/theme/styles';
 
 import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
@@ -35,6 +36,8 @@ type Props = {
   products: Product[];
   batches: Batch[];
   onSelectProduct: (product: Product) => void;
+  /** productId → qty already in POS cart (highlight selected tiles). */
+  cartQtyByProductId?: Record<string, number>;
   action?: React.ReactNode;
 };
 
@@ -44,22 +47,27 @@ export function ProductListDialog({
   products,
   batches,
   onSelectProduct,
+  cartQtyByProductId = {},
   action,
 }: Props) {
   const { t } = useTranslate('common');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const dataFiltered = products.filter((p) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.sku.toLowerCase().includes(q) ||
-      (p.ean && p.ean.toLowerCase().includes(q)) ||
-      (p.category && p.category.toLowerCase().includes(q)) ||
-      (p.variant && p.variant.toLowerCase().includes(q))
-    );
-  });
+  const dataFiltered = useMemo(
+    () =>
+      products.filter((p) => {
+        if (!searchQuery) return true;
+        const q = searchQuery.toLowerCase();
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          (p.ean && p.ean.toLowerCase().includes(q)) ||
+          (p.category && p.category.toLowerCase().includes(q)) ||
+          (p.variant && p.variant.toLowerCase().includes(q))
+        );
+      }),
+    [products, searchQuery]
+  );
 
   const notFound = !dataFiltered.length && !!searchQuery;
 
@@ -71,7 +79,7 @@ export function ProductListDialog({
   );
 
   return (
-    <Dialog fullWidth maxWidth="sm" open={open} onClose={onClose}>
+    <Dialog fullWidth maxWidth="lg" open={open} onClose={onClose}>
       <Stack
         direction="row"
         alignItems="center"
@@ -79,9 +87,9 @@ export function ProductListDialog({
         sx={{ p: 3, pr: 2 }}
       >
         <Box>
-          <Typography variant="h6">Catálogo Rápido de Produtos (PDV)</Typography>
+          <Typography variant="h6">{t('pos.catalogTitle')}</Typography>
           <Typography variant="caption" color="text.secondary">
-            Clique em um produto para adicionar ao carrinho ou pesquise por Nome, SKU ou EAN-13
+            {t('pos.catalogHint')}
           </Typography>
         </Box>
 
@@ -100,7 +108,7 @@ export function ProductListDialog({
           autoFocus
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Pesquisar por Nome, Código SKU, Código de Barras EAN-13 ou Categoria..."
+          placeholder={t('pos.catalogSearchPlaceholder')}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -114,13 +122,27 @@ export function ProductListDialog({
       {notFound ? (
         <SearchNotFound query={searchQuery} sx={{ px: 3, pt: 5, pb: 10 }} />
       ) : (
-        <Scrollbar sx={{ p: 2, pt: 0, maxHeight: 480 }}>
-          <Stack spacing={1}>
+        <Scrollbar sx={{ px: 3, pb: 3, maxHeight: { xs: 520, md: 640 } }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 2,
+              gridTemplateColumns: {
+                xs: 'repeat(2, minmax(0, 1fr))',
+                sm: 'repeat(3, minmax(0, 1fr))',
+                md: 'repeat(4, minmax(0, 1fr))',
+                lg: 'repeat(5, minmax(0, 1fr))',
+              },
+            }}
+          >
             {dataFiltered.map((prod) => {
               const fifo = pickFifoBatch(batches, prod.id);
               const totalStock = batches
                 .filter((b) => b.active && b.productId === prod.id && b.remainingQty > 0)
                 .reduce((acc, b) => acc + b.remainingQty, 0);
+              const pricing = getEffectiveProductPrice(prod);
+              const cartQty = cartQtyByProductId[prod.id] ?? 0;
+              const inCart = cartQty > 0;
 
               return (
                 <ButtonBase
@@ -129,115 +151,152 @@ export function ProductListDialog({
                   sx={{
                     p: 1.5,
                     width: 1,
-                    borderRadius: 1.5,
+                    minHeight: 220,
+                    borderRadius: 2,
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    border: (theme) => `1px solid ${theme.vars.palette.divider}`,
+                    flexDirection: 'column',
+                    alignItems: 'stretch',
+                    textAlign: 'left',
+                    color: 'text.primary',
+                    bgcolor: 'background.paper',
+                    border: (theme) =>
+                      `1px solid ${
+                        inCart
+                          ? theme.vars.palette.primary.main
+                          : theme.vars.palette.divider
+                      }`,
+                    ...(inCart && {
+                      bgcolor: 'action.selected',
+                      boxShadow: (theme) =>
+                        `inset 0 0 0 1px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.48)}`,
+                    }),
+                    transition: (theme) =>
+                      theme.transitions.create(['border-color', 'background-color', 'box-shadow'], {
+                        duration: theme.transitions.duration.shorter,
+                      }),
                     '&:hover': {
-                      bgcolor: 'action.hover',
+                      bgcolor: (theme) =>
+                        inCart
+                          ? varAlpha(theme.vars.palette.primary.mainChannel, 0.16)
+                          : 'action.hover',
                       borderColor: 'primary.main',
+                    },
+                    '&:active': {
+                      transform: 'scale(0.98)',
                     },
                   }}
                 >
-                  <Stack direction="row" spacing={2} alignItems="center" sx={{ textAlign: 'left' }}>
-                    <Box sx={{ position: 'relative', flexShrink: 0 }}>
-                      <Avatar
-                        src={prod.imageUrl}
-                        variant="rounded"
+                  <Box
+                    sx={{
+                      position: 'relative',
+                      width: 1,
+                      aspectRatio: '1 / 1',
+                      mb: 1.25,
+                      borderRadius: 1.5,
+                      overflow: 'hidden',
+                      bgcolor: 'background.neutral',
+                    }}
+                  >
+                    <Avatar
+                      src={prod.imageUrl}
+                      variant="rounded"
+                      sx={{
+                        width: 1,
+                        height: 1,
+                        borderRadius: 0,
+                        bgcolor: 'background.neutral',
+                        color: 'text.secondary',
+                        '& img': { objectFit: 'cover' },
+                      }}
+                    >
+                      <Iconify icon="solar:box-minimalistic-bold" width={40} />
+                    </Avatar>
+
+                    {/* Temp left · discount right (ProductImageBadges) — no overlap */}
+                    <ProductImageBadges
+                      compact
+                      isCombo={prod.isCombo}
+                      discountBadge={pricing.discountBadge}
+                      servingTemperature={prod.servingTemperature}
+                    />
+
+                    {inCart && (
+                      <Label
+                        color="primary"
+                        variant="soft"
                         sx={{
-                          width: 52,
-                          height: 52,
-                          bgcolor: 'background.neutral',
-                          color: 'text.secondary',
+                          position: 'absolute',
+                          bottom: 8,
+                          right: 8,
+                          zIndex: 2,
+                          height: 24,
+                          px: 0.75,
                         }}
                       >
-                        <Iconify icon="solar:box-minimalistic-bold" width={24} />
-                      </Avatar>
-                      <ProductImageBadges
-                        compact
-                        servingTemperature={prod.servingTemperature}
-                      />
-                    </Box>
+                        <Iconify icon="eva:checkmark-fill" width={14} sx={{ mr: 0.25 }} />
+                        {t('pos.inCartQty', {
+                          defaultValue: '{{qty}} no carrinho',
+                          qty: cartQty,
+                        })}
+                      </Label>
+                    )}
+                  </Box>
 
-                    <Box>
-                      <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap">
-                        <Typography variant="subtitle2">
-                          {prod.name} {prod.variant ? `(${prod.variant})` : ''}
-                        </Typography>
-                        {prod.isCombo && (
-                          <Label color="primary" variant="soft">
-                            Combo
-                          </Label>
-                        )}
-                        <Label
-                          color={prod.type === 'finished' ? 'success' : 'warning'}
-                          variant="soft"
-                        >
-                          {prod.type === 'finished' ? 'Acabado' : 'Insumo'}
-                        </Label>
-                      </Stack>
+                  <Typography
+                    variant="subtitle2"
+                    sx={{
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      minHeight: 40,
+                      lineHeight: 1.25,
+                    }}
+                  >
+                    {prod.name}
+                    {prod.variant ? ` (${prod.variant})` : ''}
+                  </Typography>
 
-                      {prod.description && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ mt: 0.5, display: 'block' }}
+                  >
+                    {prod.sku}
+                    {totalStock > 0 ? ` · ${fNumber(totalStock)} ${prod.unit}` : ''}
+                  </Typography>
+
+                  {!fifo && (
+                    <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>
+                      {t('pos.noBatchAvailable')}
+                    </Typography>
+                  )}
+
+                  <Box sx={{ flexGrow: 1 }} />
+
+                  <Stack direction="row" alignItems="baseline" spacing={0.75} sx={{ mt: 1 }}>
+                    {pricing.hasDiscount ? (
+                      <>
                         <Typography
                           variant="caption"
-                          color="text.secondary"
-                          sx={{
-                            display: '-webkit-box',
-                            WebkitLineClamp: 1,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}
+                          sx={{ textDecoration: 'line-through', color: 'text.disabled' }}
                         >
-                          {prod.description}
+                          {fCurrency(pricing.basePrice)}
                         </Typography>
-                      )}
-
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        SKU: <strong>{prod.sku}</strong>
-                        {prod.ean ? ` • EAN-13: ${prod.ean}` : ''}
-                        {prod.category ? ` • ${prod.category}` : ''}
+                        <Typography variant="subtitle1" color="success.main" sx={{ fontWeight: 700 }}>
+                          {fCurrency(pricing.effectivePrice)}
+                        </Typography>
+                      </>
+                    ) : (
+                      <Typography variant="subtitle1" color="primary.main" sx={{ fontWeight: 700 }}>
+                        {fCurrency(prod.salePrice ?? 0)}
                       </Typography>
-
-                      <Typography variant="caption" color="text.disabled">
-                        {fifo
-                          ? `Lote FIFO: ${fifo.lotCode} • Saldo total: ${fNumber(totalStock)} ${prod.unit}`
-                          : 'Sem lote rastreável em estoque'}
-                      </Typography>
-                    </Box>
+                    )}
                   </Stack>
-
-                  {(() => {
-                    const pricing = getEffectiveProductPrice(prod);
-                    return (
-                      <Stack alignItems="flex-end" spacing={0.5} sx={{ pl: 2 }}>
-                        {pricing.hasDiscount ? (
-                          <>
-                            <Typography
-                              variant="caption"
-                              sx={{ textDecoration: 'line-through', color: 'text.disabled' }}
-                            >
-                              {fCurrency(pricing.basePrice)}
-                            </Typography>
-                            <Typography variant="subtitle1" color="success.main" sx={{ fontWeight: 700 }}>
-                              {fCurrency(pricing.effectivePrice)}
-                            </Typography>
-                          </>
-                        ) : (
-                          <Typography variant="subtitle1" color="primary.main">
-                            {fCurrency(prod.salePrice ?? 0)}
-                          </Typography>
-                        )}
-                        <Label color={pricing.hasDiscount ? 'success' : 'primary'} variant="soft">
-                          {pricing.discountBadge ? `${pricing.discountBadge} • +` : '+ Adicionar'}
-                        </Label>
-                      </Stack>
-                    );
-                  })()}
                 </ButtonBase>
               );
             })}
-          </Stack>
+          </Box>
         </Scrollbar>
       )}
     </Dialog>

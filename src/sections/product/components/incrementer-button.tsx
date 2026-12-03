@@ -115,27 +115,32 @@ export const IncrementerButton = forwardRef<HTMLDivElement, Props>(
       </Stack>
     );
 
-    if (helperText) {
-      return (
-        <Box sx={{ width: isMedium ? 112 : 88, textAlign: 'right' }}>
-          {stepper}
-          <FormHelperText
-            sx={{
-              mx: 0,
-              mt: 1,
-              px: 0.5,
-              textAlign: 'right',
-              typography: 'caption',
-              color: 'text.secondary',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {helperText}
-          </FormHelperText>
-        </Box>
-      );
+    // Never render empty FormHelperText — MUI fills it with ZWSP and breaks row alignment.
+    const trimmed =
+      typeof helperText === 'string' ? helperText.trim() : helperText;
+    const hasHelperText = trimmed != null && trimmed !== '';
+
+    if (!hasHelperText) {
+      return stepper;
     }
 
-    return stepper;
+    return (
+      <Box sx={{ width: isMedium ? 112 : 88, textAlign: 'right' }}>
+        {stepper}
+        <FormHelperText
+          sx={{
+            mx: 0,
+            mt: 1,
+            px: 0.5,
+            textAlign: 'right',
+            typography: 'caption',
+            color: 'text.secondary',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {trimmed}
+        </FormHelperText>
+      </Box>
+    );
   }
 );
