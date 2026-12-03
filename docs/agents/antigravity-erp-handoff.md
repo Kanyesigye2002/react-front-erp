@@ -89,6 +89,7 @@ Menu: seções com `subheader` (Overview / Management / Financeiro / Administra�
 - **Slice G (Extrato de caixa):** `buildCashLedger` (OPENING + movimentos, saldo corrido); `/dashboard/cash/ledger` com PeriodFilterBar + cards + DataGrid; guard `dre`. Spec/plan `docs/superpowers/{specs,plans}/2026-11-16-cash-ledger-extract*`
 - **Accrual DRE + Dashboard:** `buildAccrualDre` (receita PDV + CMV vendas + AP por `competenceDate`/`dreClass`); DRE sem sangria; Overview KPIs Receita/Despesas/Lucro + donut despesas; form AP com competência. Spec/plan `docs/superpowers/{specs,plans}/2026-11-16-accrual-dre-dashboard*`
 - **PDV UX (2026-12-01):** Card único bipar+carrinho; desconto R$/linha; Select pagamento; fiado só com cliente; focus mode esconde nav. Spec: `docs/superpowers/specs/2026-12-01-pos-checkout-ux-design.md`.
+- **Billing UX Fatia A (2026-12-03):** success modal pós-pagamento (sessionStorage remount); `useEnterpriseSubscription` live overlay em Account/nav/workspace; invoice modal (plano/período/PDF); billing address card (`sameAsCompany` vs billing-only) via `updateEnterpriseSettings`. Spec/plan: `docs/superpowers/{specs,plans}/2026-12-03-account-billing-ux*`. **Deploy CF:** redeploy `functions` p/ webhook invoice enrich. **Smoke:** PENDING_USER (PIX/card → modal; invoice; endereço same vs only). Fora de escopo: Fatia B/C.
 
 ## Billing-A (SaaS Free/Pro/Ultra + Asaas) — código no repo
 
@@ -96,7 +97,7 @@ Menu: seções com `subheader` (Overview / Management / Financeiro / Administra�
 - CF: Free seed em `createEnterprise`; `saveBillingSettings`, `upsertPlan`, `deactivatePlan`, `startSubscription`, `cancelSubscriptionAtPeriodEnd`, `getPublicBillingConfig`, `asaasWebhook`, `enforceSubscriptionGrace`
 - Secrets Admin-only `platformSecrets/asaas`; flags em `platformSettings/billing`
 - UI: `/dashboard/plans`, `/dashboard/billing-settings`, avatar Configuração/Assinatura, Account tab Assinatura
-- **Deploy pendente:** `firebase deploy --only functions,firestore:rules` + configurar webhook Asaas → URL HTTP `asaasWebhook` com token
+- **Deploy pendente:** `firebase deploy --only functions,firestore:rules` + configurar webhook Asaas → URL HTTP `asaasWebhook` com token (inclui enrich de invoice da Fatia A)
 - **Deferred:** Entitlements-B (limites Free), Storefront-C (catálogo público)
 
 ## NFC-e Focus slice (2026-11-22) — merged main
