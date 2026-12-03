@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 
 import { CONFIG } from 'src/config-global';
+import { ensureFirebaseAppCheck } from 'src/lib/firebase-app-check';
 
 // ----------------------------------------------------------------------
 
@@ -37,6 +38,10 @@ const firebaseOptions = {
 export const firebaseApp: FirebaseApp = hasFirebaseConfig
   ? initializeApp(firebaseOptions)
   : ({} as FirebaseApp);
+
+if (hasFirebaseConfig) {
+  ensureFirebaseAppCheck(firebaseApp);
+}
 
 export const AUTH: AuthType = hasFirebaseConfig ? getAuth(firebaseApp) : ({} as AuthType);
 

@@ -29,6 +29,13 @@ export type ConfigValue = {
     messagingSenderId: string;
     appId: string;
     measurementId: string;
+    /** reCAPTCHA Enterprise site key (App Check). Empty = App Check off. */
+    appCheckSiteKey: string;
+    /**
+     * Local/CI App Check debug: `true` (auto UUID in console) or fixed UUID.
+     * Register the UUID in Firebase Console → App Check → Manage debug tokens.
+     */
+    appCheckDebugToken: string;
   };
   dateformat: {
     formatDateBdd: string;
@@ -68,6 +75,8 @@ export const CONFIG: ConfigValue = {
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '',
     appId: import.meta.env.VITE_FIREBASE_APPID ?? '',
     measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID ?? '',
+    appCheckSiteKey: import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY ?? '',
+    appCheckDebugToken: import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN ?? '',
   },
   dateformat: {
     formatDateBdd: import.meta.env.VITE_FORMAT_DATE_BD ?? '',
