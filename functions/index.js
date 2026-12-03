@@ -1263,10 +1263,8 @@ exports.startSubscription = onCall(async (request) => {
         paidAt: null,
         invoiceUrl: paymentUrl,
         billingType: 'PIX',
-        planCode: plan.code || null,
-        planId: plan.id || null,
-        periodStart: null,
-        periodEnd: null,
+        ...(plan.code != null ? { planCode: plan.code } : {}),
+        ...(plan.id != null ? { planId: plan.id } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -1437,10 +1435,10 @@ exports.asaasWebhook = onRequest(async (req, res) => {
     paidAt: payment.paymentDate ? String(payment.paymentDate) : null,
     invoiceUrl: payment.invoiceUrl || payment.bankSlipUrl || null,
     billingType: String(payment.billingType || ''),
-    planCode: enrichPlanCode,
-    planId: enrichPlanId,
-    periodStart: enrichPeriodStart,
-    periodEnd: enrichPeriodEnd,
+    ...(enrichPlanCode != null ? { planCode: enrichPlanCode } : {}),
+    ...(enrichPlanId != null ? { planId: enrichPlanId } : {}),
+    ...(enrichPeriodStart != null ? { periodStart: enrichPeriodStart } : {}),
+    ...(enrichPeriodEnd != null ? { periodEnd: enrichPeriodEnd } : {}),
     updatedAt: now,
     ...(existingInv.exists ? {} : { createdAt: now }),
   };
@@ -1513,10 +1511,10 @@ exports.asaasWebhook = onRequest(async (req, res) => {
         patch['subscription.currentPeriodEnd'] || curSub.currentPeriodEnd || null;
       await invRef.set(
         {
-          planCode: mergePlanCode,
-          planId: mergePlanId,
-          periodStart: mergePeriodStart,
-          periodEnd: mergePeriodEnd,
+          ...(mergePlanCode != null ? { planCode: mergePlanCode } : {}),
+          ...(mergePlanId != null ? { planId: mergePlanId } : {}),
+          ...(mergePeriodStart != null ? { periodStart: mergePeriodStart } : {}),
+          ...(mergePeriodEnd != null ? { periodEnd: mergePeriodEnd } : {}),
           updatedAt: now,
         },
         { merge: true }

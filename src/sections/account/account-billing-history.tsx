@@ -1,13 +1,12 @@
 import type { SubscriptionInvoice } from 'src/api/firestore/billing';
 
 import Box from '@mui/material/Box';
-import Link from '@mui/material/Link';
 import Card from '@mui/material/Card';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import Tooltip from '@mui/material/Tooltip';
-import ButtonBase from '@mui/material/ButtonBase';
+import IconButton from '@mui/material/IconButton';
 import CardHeader from '@mui/material/CardHeader';
 import Typography from '@mui/material/Typography';
 import ListItemText from '@mui/material/ListItemText';
@@ -34,6 +33,16 @@ function formatShortInvoiceId(rawId: string): string {
   return `${clean.slice(0, 6)}…${clean.slice(-4)}`;
 }
 
+function handleRowKeyDown(
+  event: React.KeyboardEvent,
+  onActivate: () => void
+): void {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    onActivate();
+  }
+}
+
 export function AccountBillingHistory({ invoices, onSelectInvoice }: Props) {
   const { t } = useTranslate('common');
   const showMore = useBoolean();
@@ -48,15 +57,20 @@ export function AccountBillingHistory({ invoices, onSelectInvoice }: Props) {
           const shortId = formatShortInvoiceId(fullId);
 
           return (
-            <ButtonBase
+            <Box
               key={invoice.id}
-              focusRipple
+              role="button"
+              tabIndex={0}
               onClick={() => onSelectInvoice?.(invoice)}
+              onKeyDown={(event) =>
+                handleRowKeyDown(event, () => onSelectInvoice?.(invoice))
+              }
               sx={{
                 gap: 1,
                 minWidth: 0,
                 width: 1,
                 display: 'flex',
+                cursor: 'pointer',
                 alignItems: 'center',
                 borderRadius: 1,
                 textAlign: 'left',
@@ -117,18 +131,18 @@ export function AccountBillingHistory({ invoices, onSelectInvoice }: Props) {
               </Typography>
 
               {invoice.invoiceUrl ? (
-                <Link
-                  color="inherit"
-                  underline="always"
-                  variant="caption"
+                <IconButton
+                  component="a"
                   href={invoice.invoiceUrl}
                   target="_blank"
-                  rel="noopener"
+                  rel="noopener noreferrer"
+                  size="small"
+                  aria-label={t('billing.invoicePdf') || 'PDF'}
                   onClick={(event) => event.stopPropagation()}
-                  sx={{ flexShrink: 0, ml: 0.5 }}
+                  sx={{ flexShrink: 0, ml: 0.25 }}
                 >
-                  PDF
-                </Link>
+                  <Iconify icon="solar:file-text-bold" width={18} />
+                </IconButton>
               ) : (
                 <Typography
                   variant="caption"
@@ -138,7 +152,7 @@ export function AccountBillingHistory({ invoices, onSelectInvoice }: Props) {
                   —
                 </Typography>
               )}
-            </ButtonBase>
+            </Box>
           );
         })}
 
