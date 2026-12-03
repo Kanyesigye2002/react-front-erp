@@ -9,6 +9,7 @@ import Grid from '@mui/material/Unstable_Grid2';
 import LoadingButton from '@mui/lab/LoadingButton';
 
 import { useBoolean } from 'src/hooks/use-boolean';
+import { useEnterpriseSubscription } from 'src/hooks/use-enterprise-subscription';
 
 import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 
@@ -41,6 +42,7 @@ import { AccountBillingPayment } from './account-billing-payment';
 import { AccountBillingHistory } from './account-billing-history';
 import { AccountBillingSkeleton } from './account-billing-skeleton';
 import { AccountBillingPixDialog } from './account-billing-pix-dialog';
+import { AccountBillingSuccessDialog } from './account-billing-success-dialog';
 import { AccountBillingCardListDialog } from './account-billing-card-list-dialog';
 import { AccountBillingValidatingDialog } from './account-billing-validating-dialog';
 import {
@@ -55,6 +57,7 @@ import type { SavedBillingCard } from './account-billing-new-card-dialog';
 // ----------------------------------------------------------------------
 
 const LOCAL_CARDS_STORAGE_PREFIX = 'erp_billing_cards_v1:';
+const BILLING_AWAITING_ACTIVATION_KEY = 'erp_billing_awaiting_activation';
 
 function readLocalCards(enterpriseId: string): SavedBillingCard[] {
   try {
@@ -172,12 +175,15 @@ export function AccountBillingView() {
   const { t } = useTranslate('common');
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
+  const { enterprise: liveEnterprise, subscription: liveSubscription } =
+    useEnterpriseSubscription(enterpriseId);
 
   const confirmCancel = useBoolean();
   const pixOpen = useBoolean();
   const validating = useBoolean();
   const paymentModalOpen = useBoolean();
   const newCardModalOpen = useBoolean();
+  const successOpen = useBoolean();
 
   const [loading, setLoading] = useState(true);
   const [enterprise, setEnterprise] = useState<Enterprise | null>(null);
@@ -194,6 +200,7 @@ export function AccountBillingView() {
   const [lastPaymentId, setLastPaymentId] = useState<string | null>(null);
   const [waitingPix, setWaitingPix] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [successPlanCode, setSuccessPlanCode] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const preUpgradePlanCodeRef = useRef<string>('free');
 
@@ -205,6 +212,31 @@ export function AccountBillingView() {
     setWaitingPix(false);
   }, []);
 
+  const openActivationSuccess = useCallback(
+    async (planCode: string) => {
+      try {
+        sessionStorage.removeItem(BILLING_AWAITING_ACTIVATION_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      stopPixPoll();
+      pixOpen.onFalse();
+      validating.onFalse();
+      preUpgradePlanCodeRef.current = planCode;
+      setConfirmedPlanCode(planCode);
+      setSuccessPlanCode(planCode);
+      successOpen.onTrue();
+      if (!enterpriseId) return;
+      invalidateBillingCache(`billing-account:${enterpriseId}`);
+      try {
+        const invRows = await listSubscriptionInvoices(enterpriseId);
+        setInvoices(invRows);
+      } catch {
+        // keep existing invoices
+      }
+    },
+    [enterpriseId, pixOpen, stopPixPoll, successOpen, validating]
+  );
   const persistCards = useCallback(
     async (nextCards: SavedBillingCard[]) => {
       if (!enterpriseId) return;
@@ -302,6 +334,24 @@ export function AccountBillingView() {
     return () => stopPixPoll();
   }, [load, stopPixPoll]);
 
+  useEffect(() => {
+    if (liveEnterprise) {
+      setEnterprise(liveEnterprise);
+    }
+  }, [liveEnterprise]);
+
+  useEffect(() => {
+    if (liveSubscription?.status !== 'active') return;
+    let awaiting: string | null = null;
+    try {
+      awaiting = sessionStorage.getItem(BILLING_AWAITING_ACTIVATION_KEY);
+    } catch {
+      awaiting = null;
+    }
+    if (!awaiting) return;
+    openActivationSuccess(awaiting).catch(() => undefined);
+  }, [liveSubscription, openActivationSuccess]);
+
   const sortedPlans = useMemo(
     () =>
       [...plans].sort((a, b) => {
@@ -339,6 +389,12 @@ export function AccountBillingView() {
   const daysLeft = pastDue ? graceDaysLeft(sub?.pastDueSince ?? null, graceDays, now) : 0;
   const willDowngrade =
     pastDue && shouldDowngradeAfterGrace(sub?.pastDueSince, graceDays, now);
+
+  const successPlanName = useMemo(() => {
+    const code = successPlanCode || liveSubscription?.planCode || '';
+    const plan = plans.find((p) => p.code === code);
+    return plan?.name || code;
+  }, [liveSubscription?.planCode, plans, successPlanCode]);
 
   const handleAddCard = useCallback(
     async (newCard: SavedBillingCard) => {
@@ -423,6 +479,18 @@ export function AccountBillingView() {
       setWaitingPix(true);
       pollRef.current = setInterval(async () => {
         try {
+          let awaiting: string | null = null;
+          try {
+            awaiting = sessionStorage.getItem(BILLING_AWAITING_ACTIVATION_KEY);
+          } catch {
+            awaiting = null;
+          }
+          // Snapshot-first: success already handled → stop fallback poll
+          if (!awaiting) {
+            stopPixPoll();
+            return;
+          }
+
           const [ent, invRows] = await Promise.all([
             getEnterprise(enterpriseId),
             listSubscriptionInvoices(enterpriseId),
@@ -438,22 +506,16 @@ export function AccountBillingView() {
           const invoiceConfirmed = matchingInv ? isInvoicePaidStatus(matchingInv.status) : false;
 
           if (ent?.subscription?.status === 'active' && invoiceConfirmed) {
-            stopPixPoll();
-            pixOpen.onFalse();
-            if (targetPlanCode) {
-              preUpgradePlanCodeRef.current = targetPlanCode;
-              setConfirmedPlanCode(targetPlanCode);
-            }
-            invalidateBillingCache(`billing-account:${enterpriseId}`);
-            toast.success(t('billing.upgradeSuccess'));
-            await load(true);
+            await openActivationSuccess(
+              targetPlanCode || awaiting || ent.subscription.planCode
+            );
           }
         } catch {
           // keep polling
         }
       }, 3500);
     },
-    [enterpriseId, load, pixOpen, stopPixPoll, t]
+    [enterpriseId, openActivationSuccess, stopPixPoll]
   );
 
   const handleUpgrade = async () => {
@@ -477,6 +539,11 @@ export function AccountBillingView() {
     }
 
     preUpgradePlanCodeRef.current = confirmedPlanCode;
+    try {
+      sessionStorage.setItem(BILLING_AWAITING_ACTIVATION_KEY, plan.code);
+    } catch {
+      // ignore storage errors
+    }
     validating.onTrue();
     try {
       const payload =
@@ -536,10 +603,7 @@ export function AccountBillingView() {
         (!result.paymentStatus || isInvoicePaidStatus(result.paymentStatus));
 
       if (paymentConfirmed) {
-        preUpgradePlanCodeRef.current = plan.code;
-        setConfirmedPlanCode(plan.code);
-        toast.success(t('billing.upgradeSuccess'));
-        await load(true);
+        await openActivationSuccess(plan.code);
       } else if (result.subscription.status === 'active') {
         // Assinatura criada, aguardando confirmação da fatura do cartão
         const invRows = await listSubscriptionInvoices(enterpriseId).catch(() => invoices);
@@ -548,12 +612,22 @@ export function AccountBillingView() {
           'Cobrança gerada no cartão. O plano será atualizado assim que a fatura for confirmada.'
         );
       } else {
+        try {
+          sessionStorage.removeItem(BILLING_AWAITING_ACTIVATION_KEY);
+        } catch {
+          // ignore
+        }
         toast.error(
           'Cartão não aprovado pelo Asaas. Verifique os dados ou tente outro cartão.'
         );
       }
     } catch (error) {
       console.error(error);
+      try {
+        sessionStorage.removeItem(BILLING_AWAITING_ACTIVATION_KEY);
+      } catch {
+        // ignore
+      }
       toast.error(getFirebaseErrorMessage(error, t('billing.upgradeError')));
     } finally {
       validating.onFalse();
@@ -684,6 +758,17 @@ export function AccountBillingView() {
         enterpriseCity={enterprise?.city}
         asaasPaymentId={lastPaymentId || invoices[0]?.asaasPaymentId || null}
         waiting={waitingPix}
+      />
+
+      <AccountBillingSuccessDialog
+        open={successOpen.value}
+        planName={successPlanName}
+        periodStart={liveSubscription?.currentPeriodStart ?? sub?.currentPeriodStart}
+        periodEnd={liveSubscription?.currentPeriodEnd ?? sub?.currentPeriodEnd}
+        onContinue={successOpen.onFalse}
+        title="Assinatura ativada"
+        continueLabel="Continuar"
+        periodLabel="Período"
       />
 
       <ConfirmDialog
