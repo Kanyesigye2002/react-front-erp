@@ -1,4 +1,6 @@
 import type { Sale } from 'src/api/firestore/sales';
+import type { Payable } from 'src/api/firestore/payables';
+import type { Receivable } from 'src/api/firestore/receivables';
 import type { CashSession } from 'src/api/firestore/cash-sessions';
 
 import dayjs from 'dayjs';
@@ -31,6 +33,8 @@ import { useTranslate } from 'src/locales';
 import { varAlpha } from 'src/theme/styles';
 import { listSales } from 'src/api/firestore/sales';
 import { DashboardContent } from 'src/layouts/dashboard';
+import { listPayables } from 'src/api/firestore/payables';
+import { listReceivables } from 'src/api/firestore/receivables';
 import { listCashSessions } from 'src/api/firestore/cash-sessions';
 
 import { Label } from 'src/components/label';
@@ -62,6 +66,7 @@ import {
 import { useAuthContext } from 'src/auth/hooks';
 
 import { buildCashLedger } from '../cash-ledger';
+import { projectLiquidity } from '../managerial-kpis';
 import { BankReconciliationPanel } from '../bank-reconciliation-panel';
 import { TYPE_CONFIG, CashLedgerTableRow } from '../cash-ledger-table-row';
 
@@ -104,6 +109,8 @@ export function CashLedgerView() {
 
   const [sessions, setSessions] = useState<CashSession[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
+  const [payables, setPayables] = useState<Payable[]>([]);
+  const [receivables, setReceivables] = useState<Receivable[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeView, setActiveView] = useState<'ledger' | 'reconciliation'>('ledger');
   const [accountFilter, setAccountFilter] = useState<'all' | CashLedgerAccountBucket>('all');
@@ -124,17 +131,23 @@ export function CashLedgerView() {
     if (!enterpriseId) {
       setSessions([]);
       setSales([]);
+      setPayables([]);
+      setReceivables([]);
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const [sessionRows, saleRows] = await Promise.all([
+      const [sessionRows, saleRows, payableRows, receivableRows] = await Promise.all([
         listCashSessions(enterpriseId),
         listSales(enterpriseId),
+        listPayables(enterpriseId),
+        listReceivables(enterpriseId),
       ]);
       setSessions(sessionRows);
       setSales(saleRows);
+      setPayables(payableRows);
+      setReceivables(receivableRows);
     } catch (error) {
       console.error(error);
       toast.error(
@@ -147,6 +160,8 @@ export function CashLedgerView() {
       );
       setSessions([]);
       setSales([]);
+      setPayables([]);
+      setReceivables([]);
     } finally {
       setLoading(false);
     }
@@ -189,6 +204,29 @@ export function CashLedgerView() {
     () => ledger.lines.filter((l) => l.signedAmount < 0),
     [ledger.lines]
   );
+
+  const liquidity = useMemo(() => {
+    const asOf = dayjs().format('YYYY-MM-DD');
+    const openReceivables = receivables
+      .filter((item) => item.status === 'open' && item.dueDate)
+      .map((item) => ({ dueDate: item.dueDate, amount: Number(item.amount) || 0 }));
+    const openPayables = payables
+      .filter((item) => item.active !== false && item.status === 'open' && item.dueDate)
+      .map((item) => ({ dueDate: item.dueDate, amount: Number(item.amount) || 0 }));
+
+    const base = {
+      closingBalance: ledger.summary.closingBalance,
+      openReceivables,
+      openPayables,
+      asOf,
+    };
+
+    return {
+      d7: projectLiquidity({ ...base, windowDays: 7 }),
+      d15: projectLiquidity({ ...base, windowDays: 15 }),
+      d30: projectLiquidity({ ...base, windowDays: 30 }),
+    };
+  }, [ledger.summary.closingBalance, payables, receivables]);
 
   const TABS = [
     { value: 'all', label: 'Todos', color: 'default', count: ledger.lines.length },
@@ -275,6 +313,7 @@ export function CashLedgerView() {
   const isNetPositive = summary.net >= 0;
   const totalLines = ledger.lines.length;
   const notFound = !dataFiltered.length && !loading;
+
 
   return (
     <>
@@ -417,6 +456,20 @@ export function CashLedgerView() {
                 size="small"
                 variant="soft"
                 color="success"
+                label={`${t('cashLedger.inflow', { defaultValue: 'Entradas' })}: +${fCurrency(summary.inflow)}`}
+                sx={{ fontWeight: 700 }}
+              />
+              <Chip
+                size="small"
+                variant="soft"
+                color="error"
+                label={`${t('cashLedger.outflow', { defaultValue: 'Saídas' })}: −${fCurrency(summary.outflow)}`}
+                sx={{ fontWeight: 700 }}
+              />
+              <Chip
+                size="small"
+                variant="soft"
+                color="success"
                 label={`PIX (vendas): ${fCurrency(summary.byMethod.pix)}`}
                 sx={{ fontWeight: 700 }}
               />
@@ -443,7 +496,7 @@ export function CashLedgerView() {
             </Stack>
 
             <Card>
-          {/* 4 Indicadores Rápidos integrados no topo do Card da tabela */}
+          {/* Net + Liquidez 7/15/30 (entradas/saídas nos chips acima) */}
           <Scrollbar sx={{ minHeight: 108 }}>
             <Stack
               direction="row"
@@ -451,7 +504,7 @@ export function CashLedgerView() {
               sx={{ py: 2.5 }}
             >
               <ErpTableAnalytic
-                title="Resultado Líquido"
+                title={t('cashLedger.net', { defaultValue: 'Saldo do período' })}
                 primaryValue={`${isNetPositive ? '+' : ''}${fCurrency(summary.net)}`}
                 secondaryValue={isNetPositive ? 'Superávit no período' : 'Déficit no período'}
                 percent={100}
@@ -462,30 +515,42 @@ export function CashLedgerView() {
               />
 
               <ErpTableAnalytic
-                title="Total Entradas"
-                primaryValue={`+${fCurrency(summary.inflow)}`}
-                secondaryValue={`${inflowLines.length} lançamentos de entrada`}
-                percent={totalLines ? Math.round((inflowLines.length / totalLines) * 100) : 0}
-                icon="solar:card-recive-bold-duotone"
-                color={theme.vars.palette.success.main}
-              />
-
-              <ErpTableAnalytic
-                title="Total Saídas"
-                primaryValue={`−${fCurrency(summary.outflow)}`}
-                secondaryValue={`${outflowLines.length} lançamentos de saída`}
-                percent={totalLines ? Math.round((outflowLines.length / totalLines) * 100) : 0}
-                icon="solar:card-send-bold-duotone"
-                color={theme.vars.palette.error.main}
-              />
-
-              <ErpTableAnalytic
-                title="Lançamentos"
-                primaryValue={`${summary.lineCount} transações`}
-                secondaryValue={`${sessions.length} sessões de caixa`}
+                title={t('kpi.liquidity7', { defaultValue: 'Liquidez 7 dias' })}
+                primaryValue={fCurrency(liquidity.d7)}
+                secondaryValue={`${summary.lineCount} lançamentos · ${sessions.length} sessões`}
                 percent={100}
-                icon="solar:bill-list-bold-duotone"
-                color={theme.vars.palette.info.main}
+                icon="solar:calendar-bold-duotone"
+                color={
+                  liquidity.d7 >= 0
+                    ? theme.vars.palette.success.main
+                    : theme.vars.palette.error.main
+                }
+              />
+
+              <ErpTableAnalytic
+                title={t('kpi.liquidity15', { defaultValue: 'Liquidez 15 dias' })}
+                primaryValue={fCurrency(liquidity.d15)}
+                secondaryValue={`${inflowLines.length} entradas · ${outflowLines.length} saídas`}
+                percent={totalLines ? Math.round((inflowLines.length / totalLines) * 100) : 0}
+                icon="solar:calendar-mark-bold-duotone"
+                color={
+                  liquidity.d15 >= 0
+                    ? theme.vars.palette.info.main
+                    : theme.vars.palette.warning.main
+                }
+              />
+
+              <ErpTableAnalytic
+                title={t('kpi.liquidity30', { defaultValue: 'Liquidez 30 dias' })}
+                primaryValue={fCurrency(liquidity.d30)}
+                secondaryValue={`Saldo final ${fCurrency(summary.closingBalance)}`}
+                percent={100}
+                icon="solar:calendar-date-bold-duotone"
+                color={
+                  liquidity.d30 >= 0
+                    ? theme.vars.palette.primary.main
+                    : theme.vars.palette.error.main
+                }
               />
             </Stack>
           </Scrollbar>

@@ -1,5 +1,6 @@
 import type { Sale } from 'src/api/firestore/sales';
 import type { Payable } from 'src/api/firestore/payables';
+import type { CashSession } from 'src/api/firestore/cash-sessions';
 
 import dayjs from 'dayjs';
 import { useMemo, useState, useEffect, useCallback } from 'react';
@@ -28,6 +29,7 @@ import { useTranslate } from 'src/locales';
 import { listSales } from 'src/api/firestore/sales';
 import { DashboardContent } from 'src/layouts/dashboard';
 import { listPayables } from 'src/api/firestore/payables';
+import { listCashSessions } from 'src/api/firestore/cash-sessions';
 
 import { Label } from 'src/components/label';
 import { toast } from 'src/components/snackbar';
@@ -43,8 +45,20 @@ import {
 
 import { useAuthContext } from 'src/auth/hooks';
 
-import { buildAccrualDre } from '../accrual-dre';
+import { buildCashLedger } from '../cash-ledger';
 import { calculateDreReport } from '../cash-calculator';
+import { BREAK_EVEN_FIXED_CATEGORIES } from '../kpi-thresholds';
+import {
+  buildAccrualDre,
+  resolvePayableDreClass,
+  isDateOnlyInPeriodBounds,
+} from '../accrual-dre';
+import {
+  cashMismatch,
+  breakEvenPoint,
+  laborCostPercent,
+  sumPayrollPayables,
+} from '../managerial-kpis';
 
 // ----------------------------------------------------------------------
 
@@ -55,6 +69,7 @@ export function DreView() {
 
   const [sales, setSales] = useState<Sale[]>([]);
   const [payables, setPayables] = useState<Payable[]>([]);
+  const [sessions, setSessions] = useState<CashSession[]>([]);
   const [preset, setPreset] = useState<DateFilterPreset>('7d');
   const rangePicker = useDateRangePicker(dayjs().subtract(6, 'day'), dayjs());
 
@@ -79,12 +94,14 @@ export function DreView() {
   const loadData = useCallback(async () => {
     if (!enterpriseId) return;
     try {
-      const [salesRows, payableRows] = await Promise.all([
+      const [salesRows, payableRows, sessionRows] = await Promise.all([
         listSales(enterpriseId),
         listPayables(enterpriseId),
+        listCashSessions(enterpriseId),
       ]);
       setSales(salesRows);
       setPayables(payableRows);
+      setSessions(sessionRows);
     } catch (error) {
       console.error(error);
       toast.error(getFirebaseErrorMessage(error, 'Erro ao carregar DRE'));
@@ -98,6 +115,59 @@ export function DreView() {
   const dre = useMemo(
     () => buildAccrualDre({ sales, payables, bounds }),
     [sales, payables, bounds]
+  );
+
+  const ledger = useMemo(
+    () =>
+      buildCashLedger(sessions, bounds, {
+        sales,
+        excludeOpeningFromBalance: true,
+      }),
+    [sessions, bounds, sales]
+  );
+
+  const mismatch = useMemo(
+    () => cashMismatch(dre.netProfit, ledger.summary.net),
+    [dre.netProfit, ledger.summary.net]
+  );
+
+  const fixedOperatingCost = useMemo(() => {
+    const fixedCategories = new Set<string>(BREAK_EVEN_FIXED_CATEGORIES);
+    return payables.reduce((sum, payable) => {
+      if (payable.active === false) return sum;
+      if (payable.status === 'cancelled') return sum;
+      if (!fixedCategories.has(payable.category)) return sum;
+      if (resolvePayableDreClass(payable) !== 'operating') return sum;
+
+      const competence = payable.competenceDate || payable.startDate;
+      if (!isDateOnlyInPeriodBounds(competence, bounds)) return sum;
+
+      return sum + (Number(payable.amount) || 0);
+    }, 0);
+  }, [bounds, payables]);
+
+  const breakEven = useMemo(
+    () =>
+      breakEvenPoint({
+        fixedOperatingCost,
+        netRevenue: dre.netRevenue,
+        cogs: dre.cogs,
+        paymentFees: dre.paymentFees,
+      }),
+    [dre.cogs, dre.netRevenue, dre.paymentFees, fixedOperatingCost]
+  );
+
+  const payrollAmount = useMemo(
+    () =>
+      sumPayrollPayables(payables, bounds, (dateOnly, periodBounds) =>
+        isDateOnlyInPeriodBounds(dateOnly, periodBounds as typeof bounds)
+      ),
+    [bounds, payables]
+  );
+
+  const laborPercent = useMemo(
+    () => laborCostPercent(payrollAmount, dre.netRevenue),
+    [dre.netRevenue, payrollAmount]
   );
 
   const paymentDre = useMemo(() => {
@@ -164,6 +234,48 @@ export function DreView() {
               color={dre.netProfit >= 0 ? 'success.main' : 'error.main'}
             >
               {fCurrency(dre.netProfit)}
+            </Typography>
+          </Card>
+        </Grid>
+        <Grid xs={12} md={4}>
+          <Card sx={{ p: 3 }}>
+            <Typography variant="subtitle2" color="text.secondary">
+              {t('kpi.cashMismatch', { defaultValue: 'Descasamento (competência − caixa)' })}
+            </Typography>
+            <Typography
+              variant="h4"
+              color={mismatch === 0 ? 'text.primary' : mismatch > 0 ? 'warning.main' : 'error.main'}
+            >
+              {fCurrency(mismatch)}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t('cashLedger.net', { defaultValue: 'Saldo do período' })}: {fCurrency(ledger.summary.net)}
+            </Typography>
+          </Card>
+        </Grid>
+        <Grid xs={12} md={4}>
+          <Card sx={{ p: 3 }}>
+            <Typography variant="subtitle2" color="text.secondary">
+              {t('kpi.breakEven', { defaultValue: 'Ponto de equilíbrio' })}
+            </Typography>
+            <Typography variant="h4">
+              {breakEven === null ? '—' : fCurrency(breakEven)}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Fixos no período: {fCurrency(fixedOperatingCost)}
+            </Typography>
+          </Card>
+        </Grid>
+        <Grid xs={12} md={4}>
+          <Card sx={{ p: 3 }}>
+            <Typography variant="subtitle2" color="text.secondary">
+              {t('kpi.laborCostPercent', { defaultValue: 'Peso da folha' })}
+            </Typography>
+            <Typography variant="h4">
+              {laborPercent === null ? '—' : fPercent(laborPercent)}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {fCurrency(payrollAmount)}
             </Typography>
           </Card>
         </Grid>
@@ -286,6 +398,18 @@ export function DreView() {
                     - {fCurrency(dre.operatingExpenses)}
                   </TableCell>
                   <TableCell align="right">{av(dre.operatingExpenses)}</TableCell>
+                </TableRow>
+
+                <TableRow>
+                  <TableCell sx={{ color: 'text.secondary', pl: 4 }}>
+                    {t('kpi.laborCostPercent', { defaultValue: 'Peso da folha' })}
+                  </TableCell>
+                  <TableCell align="right" sx={{ color: 'text.secondary' }}>
+                    {fCurrency(payrollAmount)}
+                  </TableCell>
+                  <TableCell align="right">
+                    {laborPercent === null ? '—' : fPercent(laborPercent)}
+                  </TableCell>
                 </TableRow>
 
                 <TableRow>
