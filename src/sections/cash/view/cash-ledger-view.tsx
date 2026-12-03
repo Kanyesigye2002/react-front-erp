@@ -191,6 +191,16 @@ export function CashLedgerView() {
     [sessions, sales]
   );
 
+  const fullLedgerClosingBalance = useMemo(
+    () =>
+      buildCashLedger(sessions, bounds, {
+        sales,
+        excludeOpeningFromBalance: true,
+        accountFilter: 'all',
+      }).summary.closingBalance,
+    [sessions, bounds, sales]
+  );
+
   const openSession = useMemo(
     () => sessions.find((s) => s.status === 'open') ?? null,
     [sessions]
@@ -208,14 +218,14 @@ export function CashLedgerView() {
   const liquidity = useMemo(() => {
     const asOf = dayjs().format('YYYY-MM-DD');
     const openReceivables = receivables
-      .filter((item) => item.status === 'open' && item.dueDate)
+      .filter((item) => item.active !== false && item.status === 'open' && item.dueDate)
       .map((item) => ({ dueDate: item.dueDate, amount: Number(item.amount) || 0 }));
     const openPayables = payables
       .filter((item) => item.active !== false && item.status === 'open' && item.dueDate)
       .map((item) => ({ dueDate: item.dueDate, amount: Number(item.amount) || 0 }));
 
     const base = {
-      closingBalance: ledger.summary.closingBalance,
+      closingBalance: fullLedgerClosingBalance,
       openReceivables,
       openPayables,
       asOf,
@@ -226,7 +236,7 @@ export function CashLedgerView() {
       d15: projectLiquidity({ ...base, windowDays: 15 }),
       d30: projectLiquidity({ ...base, windowDays: 30 }),
     };
-  }, [ledger.summary.closingBalance, payables, receivables]);
+  }, [fullLedgerClosingBalance, payables, receivables]);
 
   const TABS = [
     { value: 'all', label: 'Todos', color: 'default', count: ledger.lines.length },
