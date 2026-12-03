@@ -12,6 +12,7 @@ import {
 import { digitsOnly, formatPhoneBr } from 'src/utils/br-docs';
 
 import { CONFIG } from 'src/config-global';
+import { ensureFirebaseAppCheck } from 'src/lib/firebase-app-check';
 
 // ----------------------------------------------------------------------
 
@@ -35,9 +36,12 @@ let recaptchaCounter = 0;
 function getPublicFirebaseApp(): FirebaseApp | null {
   if (!CONFIG.firebase.apiKey || !CONFIG.firebase.projectId) return null;
   const existing = getApps().find((app) => app.name === PUBLIC_APP_NAME);
-  if (existing) return existing;
+  if (existing) {
+    ensureFirebaseAppCheck(existing);
+    return existing;
+  }
 
-  return initializeApp(
+  const app = initializeApp(
     {
       apiKey: CONFIG.firebase.apiKey,
       authDomain: CONFIG.firebase.authDomain,
@@ -50,6 +54,8 @@ function getPublicFirebaseApp(): FirebaseApp | null {
     },
     PUBLIC_APP_NAME
   );
+  ensureFirebaseAppCheck(app);
+  return app;
 }
 
 /**
