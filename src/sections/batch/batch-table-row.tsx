@@ -12,12 +12,28 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import ListItemText from '@mui/material/ListItemText';
 
-import { fDateTime } from 'src/utils/format-time';
+import { fDate, fDateTime } from 'src/utils/format-time';
 import { fNumber, fCurrency } from 'src/utils/format-number';
 
 import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
 import { usePopover, CustomPopover } from 'src/components/custom-popover';
+
+import { classifyExpiry } from './fefo';
+
+import type { FefoStatus } from './fefo';
+
+// ----------------------------------------------------------------------
+
+const FEFO_LABEL: Record<
+  FefoStatus,
+  { color: 'error' | 'warning' | 'success' | 'default'; text: string }
+> = {
+  expired: { color: 'error', text: 'Vencido' },
+  warning: { color: 'warning', text: '≤7d' },
+  ok: { color: 'success', text: 'OK' },
+  unknown: { color: 'default', text: '—' },
+};
 
 // ----------------------------------------------------------------------
 
@@ -46,6 +62,8 @@ export function BatchTableRow({
   const isLow = row.remainingQty > 0 && row.remainingQty < row.initialQty * 0.2;
   const isOut = row.remainingQty <= 0;
   const stockColor = isOut ? 'default' : isLow ? 'warning' : 'success';
+  const fefoStatus = classifyExpiry(row.expiresAt, new Date());
+  const fefoMeta = FEFO_LABEL[fefoStatus];
 
   return (
     <>
@@ -128,6 +146,19 @@ export function BatchTableRow({
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {fCurrency(row.remainingQty * row.unitCost)}
             </Typography>
+          </TableCell>
+        )}
+
+        {isVisible('expiresAt') && (
+          <TableCell>
+            <Stack spacing={0.5}>
+              <Typography variant="body2" color="text.secondary">
+                {row.expiresAt ? fDate(row.expiresAt) : '—'}
+              </Typography>
+              <Label variant="soft" color={fefoMeta.color}>
+                {fefoMeta.text}
+              </Label>
+            </Stack>
           </TableCell>
         )}
 

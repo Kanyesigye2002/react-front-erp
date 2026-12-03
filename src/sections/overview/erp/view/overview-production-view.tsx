@@ -49,6 +49,8 @@ import {
   type DateFilterPreset,
 } from 'src/components/period-filter';
 
+import { wasteRatio } from 'src/sections/cash/managerial-kpis';
+import { KPI_THRESHOLDS } from 'src/sections/cash/kpi-thresholds';
 import { AppCurrentDownload } from 'src/sections/overview/app/app-current-download';
 import { AnalyticsConversionRates } from 'src/sections/overview/analytics/analytics-conversion-rates';
 
@@ -231,6 +233,12 @@ export function OverviewProductionView() {
     };
   }, [prod.byProduct]);
 
+  const waste = useMemo(
+    () => wasteRatio(prod.rawQtyUsed, prod.totalOutputQty),
+    [prod.rawQtyUsed, prod.totalOutputQty]
+  );
+  const wasteAlert = waste !== null && waste > KPI_THRESHOLDS.wasteAlertRatio;
+
   const rawCostPct =
     prod.totalProductionCost > 0
       ? Math.round((prod.rawTotalCost / prod.totalProductionCost) * 100)
@@ -339,6 +347,28 @@ export function OverviewProductionView() {
                 series: costSeries,
               }}
             />
+          </Grid>
+
+          <Grid xs={12} sm={6} md={3}>
+            <Card sx={{ p: 3, height: 1 }}>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                <Typography variant="subtitle2" color="text.secondary">
+                  Perda / Desperdício
+                </Typography>
+                {wasteAlert && (
+                  <Label variant="soft" color="error">
+                    Alerta
+                  </Label>
+                )}
+              </Stack>
+              <Typography variant="h4" sx={{ mt: 1 }}>
+                {waste === null ? '—' : fPercent(waste * 100)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Insumo: {fNumber(prod.rawQtyUsed)} {prod.primaryRawUnit} • Saída:{' '}
+                {fNumber(prod.totalOutputQty)} {prod.primaryOutputUnit}
+              </Typography>
+            </Card>
           </Grid>
 
           {/* Faixa 2: Produção Diária + Mix de Produtos Acabados */}

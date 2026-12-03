@@ -2,6 +2,7 @@ import type { ProcessingOrder } from 'src/api/firestore/processing-orders';
 
 import { useMemo, useState, useEffect, useCallback } from 'react';
 
+import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Card from '@mui/material/Card';
@@ -52,6 +53,9 @@ import {
   TableSelectedAction,
   TablePaginationCustom,
 } from 'src/components/table';
+
+import { wasteRatio } from 'src/sections/cash/managerial-kpis';
+import { KPI_THRESHOLDS } from 'src/sections/cash/kpi-thresholds';
 
 import { useAuthContext } from 'src/auth/hooks';
 
@@ -196,6 +200,17 @@ export function ProcessingListView() {
     [tableData]
   );
   const averageYield = totalRawInput > 0 ? (totalOutputs / totalRawInput) * 100 : 0;
+
+  const completedWaste = useMemo(() => {
+    const raw = completedOrders.reduce((sum, r) => sum + (r.rawQtyUsed || 0), 0);
+    const out = completedOrders.reduce(
+      (sum, r) => sum + (r.outputs || []).reduce((acc, item) => acc + (item.qty || 0), 0),
+      0
+    );
+    return wasteRatio(raw, out);
+  }, [completedOrders]);
+  const wasteAlert =
+    completedWaste !== null && completedWaste > KPI_THRESHOLDS.wasteAlertRatio;
 
   const TABS = [
     { value: 'all', label: 'Todas', color: 'default', count: tableData.length },
@@ -363,14 +378,39 @@ export function ProcessingListView() {
                   color={theme.vars.palette.success.main}
                 />
 
-                <ErpTableAnalytic
-                  title="Rendimento Médio"
-                  primaryValue={`${averageYield.toFixed(1)}%`}
-                  secondaryValue="Aproveitamento Industrial"
-                  percent={Math.min(100, Math.round(averageYield))}
-                  icon="solar:chart-2-bold-duotone"
-                  color={theme.vars.palette.warning.main}
-                />
+                <Box sx={{ position: 'relative', width: 1, minWidth: 200 }}>
+                  {wasteAlert && (
+                    <Label
+                      variant="soft"
+                      color="error"
+                      sx={{ position: 'absolute', top: 8, right: 8, zIndex: 1 }}
+                    >
+                      Alerta
+                    </Label>
+                  )}
+                  <ErpTableAnalytic
+                    title="Perda / Desperdício"
+                    primaryValue={
+                      completedWaste === null ? '—' : `${(completedWaste * 100).toFixed(1)}%`
+                    }
+                    secondaryValue={
+                      wasteAlert
+                        ? `Acima de ${(KPI_THRESHOLDS.wasteAlertRatio * 100).toFixed(0)}%`
+                        : `Rendimento ${averageYield.toFixed(1)}%`
+                    }
+                    percent={
+                      completedWaste === null
+                        ? 0
+                        : Math.min(100, Math.round(completedWaste * 100))
+                    }
+                    icon="solar:chart-2-bold-duotone"
+                    color={
+                      wasteAlert
+                        ? theme.vars.palette.error.main
+                        : theme.vars.palette.warning.main
+                    }
+                  />
+                </Box>
               </Stack>
             </Scrollbar>
 
