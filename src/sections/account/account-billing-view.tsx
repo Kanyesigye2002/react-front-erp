@@ -162,6 +162,30 @@ function graceDaysLeft(pastDueSince: string | null, graceDays: number, now: Date
   return Math.max(0, Math.ceil(graceDays - elapsed));
 }
 
+function readAwaitingActivation(): string | null {
+  try {
+    return sessionStorage.getItem(BILLING_AWAITING_ACTIVATION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeAwaitingActivation(planCode: string) {
+  try {
+    sessionStorage.setItem(BILLING_AWAITING_ACTIVATION_KEY, planCode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearAwaitingActivation() {
+  try {
+    sessionStorage.removeItem(BILLING_AWAITING_ACTIVATION_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 type BillingBundle = {
   ent: Enterprise | null;
   planRows: Plan[];
@@ -203,6 +227,13 @@ export function AccountBillingView() {
   const [successPlanCode, setSuccessPlanCode] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const preUpgradePlanCodeRef = useRef<string>('free');
+  const pixCloseRef = useRef(pixOpen.onFalse);
+  const validatingCloseRef = useRef(validating.onFalse);
+  const successOpenRef = useRef(successOpen.onTrue);
+
+  pixCloseRef.current = pixOpen.onFalse;
+  validatingCloseRef.current = validating.onFalse;
+  successOpenRef.current = successOpen.onTrue;
 
   const stopPixPoll = useCallback(() => {
     if (pollRef.current) {
@@ -214,18 +245,15 @@ export function AccountBillingView() {
 
   const openActivationSuccess = useCallback(
     async (planCode: string) => {
-      try {
-        sessionStorage.removeItem(BILLING_AWAITING_ACTIVATION_KEY);
-      } catch {
-        // ignore storage errors
-      }
+      // Clear flag only when actually opening success
+      clearAwaitingActivation();
       stopPixPoll();
-      pixOpen.onFalse();
-      validating.onFalse();
+      pixCloseRef.current();
+      validatingCloseRef.current();
       preUpgradePlanCodeRef.current = planCode;
       setConfirmedPlanCode(planCode);
       setSuccessPlanCode(planCode);
-      successOpen.onTrue();
+      successOpenRef.current();
       if (!enterpriseId) return;
       invalidateBillingCache(`billing-account:${enterpriseId}`);
       try {
@@ -235,7 +263,7 @@ export function AccountBillingView() {
         // keep existing invoices
       }
     },
-    [enterpriseId, pixOpen, stopPixPoll, successOpen, validating]
+    [enterpriseId, stopPixPoll]
   );
   const persistCards = useCallback(
     async (nextCards: SavedBillingCard[]) => {
@@ -340,17 +368,19 @@ export function AccountBillingView() {
     }
   }, [liveEnterprise]);
 
+  // PIX / delayed card: open success only after webhook promotes plan to the awaited code.
+  // Do not open merely because status is already active while the flag exists (e.g. upgrade in progress).
   useEffect(() => {
     if (liveSubscription?.status !== 'active') return;
-    let awaiting: string | null = null;
-    try {
-      awaiting = sessionStorage.getItem(BILLING_AWAITING_ACTIVATION_KEY);
-    } catch {
-      awaiting = null;
-    }
+    const livePlanCode = liveSubscription.planCode;
+    if (!livePlanCode) return;
+
+    const awaiting = readAwaitingActivation();
     if (!awaiting) return;
-    openActivationSuccess(awaiting).catch(() => undefined);
-  }, [liveSubscription, openActivationSuccess]);
+    if (livePlanCode !== awaiting) return;
+
+    openActivationSuccess(livePlanCode).catch(() => undefined);
+  }, [liveSubscription?.status, liveSubscription?.planCode, openActivationSuccess]);
 
   const sortedPlans = useMemo(
     () =>
@@ -479,13 +509,8 @@ export function AccountBillingView() {
       setWaitingPix(true);
       pollRef.current = setInterval(async () => {
         try {
-          let awaiting: string | null = null;
-          try {
-            awaiting = sessionStorage.getItem(BILLING_AWAITING_ACTIVATION_KEY);
-          } catch {
-            awaiting = null;
-          }
-          // Snapshot-first: success already handled → stop fallback poll
+          const awaiting = readAwaitingActivation();
+          // Snapshot-first: success already handled / PIX dismissed → stop fallback poll
           if (!awaiting) {
             stopPixPoll();
             return;
@@ -504,11 +529,18 @@ export function AccountBillingView() {
             : invRows[0];
 
           const invoiceConfirmed = matchingInv ? isInvoicePaidStatus(matchingInv.status) : false;
+          const activatedPlan = ent?.subscription?.planCode;
+          const planMatches =
+            Boolean(activatedPlan) &&
+            (activatedPlan === awaiting ||
+              (Boolean(targetPlanCode) && activatedPlan === targetPlanCode));
 
-          if (ent?.subscription?.status === 'active' && invoiceConfirmed) {
-            await openActivationSuccess(
-              targetPlanCode || awaiting || ent.subscription.planCode
-            );
+          if (
+            ent?.subscription?.status === 'active' &&
+            invoiceConfirmed &&
+            planMatches
+          ) {
+            await openActivationSuccess(activatedPlan || targetPlanCode || awaiting);
           }
         } catch {
           // keep polling
@@ -539,11 +571,7 @@ export function AccountBillingView() {
     }
 
     preUpgradePlanCodeRef.current = confirmedPlanCode;
-    try {
-      sessionStorage.setItem(BILLING_AWAITING_ACTIVATION_KEY, plan.code);
-    } catch {
-      // ignore storage errors
-    }
+    writeAwaitingActivation(plan.code);
     validating.onTrue();
     try {
       const payload =
@@ -603,6 +631,7 @@ export function AccountBillingView() {
         (!result.paymentStatus || isInvoicePaidStatus(result.paymentStatus));
 
       if (paymentConfirmed) {
+        // Card path: confirmed immediately — open success directly (no effect dependency)
         await openActivationSuccess(plan.code);
       } else if (result.subscription.status === 'active') {
         // Assinatura criada, aguardando confirmação da fatura do cartão
@@ -612,22 +641,14 @@ export function AccountBillingView() {
           'Cobrança gerada no cartão. O plano será atualizado assim que a fatura for confirmada.'
         );
       } else {
-        try {
-          sessionStorage.removeItem(BILLING_AWAITING_ACTIVATION_KEY);
-        } catch {
-          // ignore
-        }
+        clearAwaitingActivation();
         toast.error(
           'Cartão não aprovado pelo Asaas. Verifique os dados ou tente outro cartão.'
         );
       }
     } catch (error) {
       console.error(error);
-      try {
-        sessionStorage.removeItem(BILLING_AWAITING_ACTIVATION_KEY);
-      } catch {
-        // ignore
-      }
+      clearAwaitingActivation();
       toast.error(getFirebaseErrorMessage(error, t('billing.upgradeError')));
     } finally {
       validating.onFalse();
@@ -747,6 +768,8 @@ export function AccountBillingView() {
       <AccountBillingPixDialog
         open={pixOpen.value}
         onClose={() => {
+          // Dismiss without activation: drop awaiting flag so success cannot fire later
+          clearAwaitingActivation();
           stopPixPoll();
           pixOpen.onFalse();
         }}
