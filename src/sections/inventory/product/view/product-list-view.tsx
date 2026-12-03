@@ -320,7 +320,7 @@ export function ProductListView() {
                   try {
                     await seedDemoErpCatalog(enterpriseId);
                     toast.success(
-                      'Catálogo demo carregado: açaí, peixe, tapioca caramelizada (beneficiamento), combos, fornecedor e lotes.'
+                      'Catálogo demo carregado: açaí, peixe, tapioca, frango, Bragança, piraíba, charge (beneficiamento), combos, fornecedor e lotes.'
                     );
                     await loadProducts();
                   } catch (error) {
