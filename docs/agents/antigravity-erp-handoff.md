@@ -89,7 +89,8 @@ Menu: seções com `subheader` (Overview / Management / Financeiro / Administra�
 - **Slice G (Extrato de caixa):** `buildCashLedger` (OPENING + movimentos, saldo corrido); `/dashboard/cash/ledger` com PeriodFilterBar + cards + DataGrid; guard `dre`. Spec/plan `docs/superpowers/{specs,plans}/2026-11-16-cash-ledger-extract*`
 - **Accrual DRE + Dashboard:** `buildAccrualDre` (receita PDV + CMV vendas + AP por `competenceDate`/`dreClass`); DRE sem sangria; Overview KPIs Receita/Despesas/Lucro + donut despesas; form AP com competência. Spec/plan `docs/superpowers/{specs,plans}/2026-11-16-accrual-dre-dashboard*`
 - **PDV UX (2026-12-01):** Card único bipar+carrinho; desconto R$/linha; Select pagamento; fiado só com cliente; focus mode esconde nav. Spec: `docs/superpowers/specs/2026-12-01-pos-checkout-ux-design.md`.
-- **Billing UX Fatia A (2026-12-03):** success modal pós-pagamento (sessionStorage remount); `useEnterpriseSubscription` live overlay em Account/nav/workspace; invoice modal (plano/período/PDF); billing address card (`sameAsCompany` vs billing-only) via `updateEnterpriseSettings`. Spec/plan: `docs/superpowers/{specs,plans}/2026-12-03-account-billing-ux*`. **Deploy CF:** redeploy `functions` p/ webhook invoice enrich. **Smoke:** PENDING_USER (PIX/card → modal; invoice; endereço same vs only). Fora de escopo: Fatia B/C.
+- **Billing UX Fatia A (2026-12-03):** success modal pós-pagamento (sessionStorage remount); `useEnterpriseSubscription` live overlay em Account/nav/workspace; invoice modal (plano/período/PDF); billing address card (`sameAsCompany` vs billing-only) via `updateEnterpriseSettings`. Spec/plan: `docs/superpowers/{specs,plans}/2026-12-03-account-billing-ux*`. **Deploy CF:** redeploy `functions` p/ webhook invoice enrich. **Smoke:** PENDING_USER (PIX/card → modal; invoice; endereço same vs only). Fora de escopo na A: Fatia B (seed).
+- **Managerial KPIs Fatia C (2026-12-03):** pacote mínimo cruzado — mismatch caixa, liquidez 7/15/30, break-even, labor %, margem canal, CMV drift, waste %, FEFO em lotes; categoria AP `payroll`; helpers + thresholds + i18n pt/en/es. Spec/plan: `docs/superpowers/{specs,plans}/2026-12-03-managerial-kpis-fatia-c*`. Branch/worktree: `feat/managerial-kpis-c` (`.worktrees/feat-managerial-kpis-c`). **Smoke:** PENDING_USER (DRE/ledger/sales-finance/production/processing/batches). **Próximo:** Fatia B (seed products/batches processing demo).
 
 ## Billing-A (SaaS Free/Pro/Ultra + Asaas) — código no repo
 
@@ -150,6 +151,8 @@ Menu: seções com `subheader` (Overview / Management / Financeiro / Administra�
 
 ## Pendente (próximo)
 
+0. **Fatia B** — seed products/batches para demo de beneficiamento (após Fatia C)
+0b. Smoke Fatia C KPIs (PENDING_USER) + merge `feat/managerial-kpis-c`
 1. **Homolog humano** Focus + SEFAZ-direct (checklists acima) + merge `feat/nfce-sefaz-direct` após smoke
 1b. Redeploy `acceptOnlineOrder` após UX aceite→preparing
 2. Expandir UF map além de PA (SVRS/autorizador oficial por UF)
