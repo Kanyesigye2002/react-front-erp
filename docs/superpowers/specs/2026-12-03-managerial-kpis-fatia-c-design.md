@@ -1,7 +1,7 @@
 # Managerial KPIs — Fatia C (Pacote Mínimo Cruzado)
 
-**Date:** 2026-12-03  
-**Status:** Approved for planning  
+**Date:** 2026-12-03
+**Status:** Approved for planning
 **Approach:** Pure domain helpers + cards/columns on existing dashboard routes (no `/insights` route, no CF aggregator)
 
 ## 1. Context

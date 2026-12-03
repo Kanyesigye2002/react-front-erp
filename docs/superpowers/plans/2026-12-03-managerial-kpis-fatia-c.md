@@ -327,8 +327,8 @@ export type FinancialCategory =
 
 - [ ] **Step 2: Add to form option arrays + labels**
 
-PT: `"payroll": "Folha / Salários"`  
-EN: `"Payroll / Wages"`  
+PT: `"payroll": "Folha / Salários"`
+EN: `"Payroll / Wages"`
 ES: `"Nómina / Salarios"`
 
 Also add KPI label keys under `kpi.*` (can complete in Task 4–5 if preferred, but add stubs now):
