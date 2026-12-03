@@ -43,6 +43,7 @@ const Schema = zod.object({
     'supplier',
     'tax',
     'subscription',
+    'payroll',
     'other',
   ]),
   amount: zod.coerce.number().positive(),
@@ -71,6 +72,7 @@ const CATEGORIES: FinancialCategory[] = [
   'supplier',
   'tax',
   'subscription',
+  'payroll',
   'other',
 ];
 

@@ -152,8 +152,23 @@
       "supplier": "Proveedor",
       "tax": "Impuestos",
       "subscription": "Suscripción / Plan",
+      "payroll": "Nómina / Salarios",
       "other": "Otros"
     }
+  },
+  "kpi": {
+    "cashMismatch": "Desfase (devengo − caja)",
+    "liquidity7": "Liquidez 7 días",
+    "liquidity15": "Liquidez 15 días",
+    "liquidity30": "Liquidez 30 días",
+    "breakEven": "Punto de equilibrio",
+    "laborCostPercent": "Peso de la nómina",
+    "wastePercent": "Merma / pérdida",
+    "cmvDrift": "CMV teórico × real",
+    "fefoExpired": "Vencido",
+    "fefoWarning": "Vence pronto",
+    "fefoOk": "OK",
+    "fefoUnknown": "Sin fecha de caducidad"
   },
   "dre": {
     "competenceDate": "Fecha de competencia",

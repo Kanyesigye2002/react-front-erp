@@ -32,6 +32,7 @@ export type FinancialCategory =
   | 'supplier'
   | 'tax'
   | 'subscription'
+  | 'payroll'
   | 'other';
 
 export type FinancialRecurrence = 'none' | 'weekly' | 'monthly';

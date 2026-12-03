@@ -152,8 +152,23 @@
       "supplier": "Supplier",
       "tax": "Taxes",
       "subscription": "Plan / Subscription",
+      "payroll": "Payroll / Wages",
       "other": "Other"
     }
+  },
+  "kpi": {
+    "cashMismatch": "Mismatch (accrual − cash)",
+    "liquidity7": "Liquidity 7 days",
+    "liquidity15": "Liquidity 15 days",
+    "liquidity30": "Liquidity 30 days",
+    "breakEven": "Break-even point",
+    "laborCostPercent": "Labor cost share",
+    "wastePercent": "Waste / loss",
+    "cmvDrift": "Theoretical × actual COGS",
+    "fefoExpired": "Expired",
+    "fefoWarning": "Expiring soon",
+    "fefoOk": "OK",
+    "fefoUnknown": "No expiry date"
   },
   "dre": {
     "competenceDate": "Competence date",

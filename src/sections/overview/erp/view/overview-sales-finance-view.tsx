@@ -314,6 +314,8 @@ export function OverviewSalesFinanceView() {
       rent: 'Aluguel',
       supplier: 'Fornecedor',
       tax: 'Impostos',
+      subscription: 'Assinatura / Plano',
+      payroll: 'Folha / Salários',
       other: 'Outros',
     };
     return accrual.expenseLines.map((line) => ({
