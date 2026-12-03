@@ -27,6 +27,8 @@ export function useEnterpriseSubscription(
       return undefined;
     }
 
+    setEnterprise(null);
+    setError(null);
     setLoading(true);
     const unsub = subscribeEnterprise(
       enterpriseId,
@@ -36,6 +38,7 @@ export function useEnterpriseSubscription(
         setError(null);
       },
       (err) => {
+        setEnterprise(null);
         setError(err);
         setLoading(false);
       }
