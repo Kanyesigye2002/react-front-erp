@@ -1,4 +1,5 @@
 import type { Sale } from 'src/api/firestore/sales';
+import type { Product } from 'src/api/firestore/products';
 import type { Payable } from 'src/api/firestore/payables';
 import type { Customer } from 'src/api/firestore/customers';
 import type { Receivable } from 'src/api/firestore/receivables';
@@ -34,6 +35,7 @@ import { useTranslate } from 'src/locales';
 import { listSales } from 'src/api/firestore/sales';
 import { varAlpha, stylesMode } from 'src/theme/styles';
 import { DashboardContent } from 'src/layouts/dashboard';
+import { listProducts } from 'src/api/firestore/products';
 import { listPayables } from 'src/api/firestore/payables';
 import { listCustomers } from 'src/api/firestore/customers';
 import { listReceivables } from 'src/api/firestore/receivables';
@@ -53,9 +55,11 @@ import {
   type DateFilterPreset,
 } from 'src/components/period-filter';
 
-import { buildAccrualDre } from 'src/sections/cash/accrual-dre';
+import { computeCmvDrift } from 'src/sections/overview/erp/cmv-drift';
 import { calculateDreReport } from 'src/sections/cash/cash-calculator';
 import { AppCurrentDownload } from 'src/sections/overview/app/app-current-download';
+import { laborCostPercent, sumPayrollPayables } from 'src/sections/cash/managerial-kpis';
+import { buildAccrualDre, isDateOnlyInPeriodBounds } from 'src/sections/cash/accrual-dre';
 import { BankingBalanceStatistics } from 'src/sections/overview/banking/banking-balance-statistics';
 
 import { useAuthContext } from 'src/auth/hooks';
@@ -74,6 +78,26 @@ import {
   computeTodayAndMonthForecast,
   computeTopIdentifiedCustomers,
 } from '../erp-analytics';
+
+// ----------------------------------------------------------------------
+
+type SaleChannelKey = 'pos' | 'online' | 'table';
+
+type ChannelMarginRow = {
+  channel: SaleChannelKey;
+  label: string;
+  revenue: number;
+  cogs: number;
+  marginPct: number | null;
+};
+
+const CHANNEL_MARGIN_ORDER: SaleChannelKey[] = ['pos', 'online', 'table'];
+
+const CHANNEL_MARGIN_LABELS: Record<SaleChannelKey, string> = {
+  pos: 'PDV (Venda Direta)',
+  online: 'Online / Delivery',
+  table: 'Mesas / Salão',
+};
 
 // ----------------------------------------------------------------------
 
@@ -99,6 +123,7 @@ export function OverviewSalesFinanceView() {
   );
 
   const [sales, setSales] = useState<Sale[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [payables, setPayables] = useState<Payable[]>([]);
   const [receivables, setReceivables] = useState<Receivable[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -111,14 +136,17 @@ export function OverviewSalesFinanceView() {
     }
     setLoading(true);
     try {
-      const [salesRows, payableRows, receivableRows, customerRows, orderRows] = await Promise.all([
-        listSales(enterpriseId),
-        listPayables(enterpriseId),
-        listReceivables(enterpriseId),
-        listCustomers(enterpriseId),
-        listOnlineOrders(enterpriseId),
-      ]);
+      const [salesRows, productRows, payableRows, receivableRows, customerRows, orderRows] =
+        await Promise.all([
+          listSales(enterpriseId),
+          listProducts(enterpriseId),
+          listPayables(enterpriseId),
+          listReceivables(enterpriseId),
+          listCustomers(enterpriseId),
+          listOnlineOrders(enterpriseId),
+        ]);
       setSales(salesRows);
+      setProducts(productRows);
       setPayables(payableRows);
       setReceivables(receivableRows);
       setCustomers(customerRows);
@@ -184,6 +212,74 @@ export function OverviewSalesFinanceView() {
     () => computeCashFlowObligations({ payables, receivables, bounds }),
     [bounds, payables, receivables]
   );
+
+  const completedInBounds = useMemo(
+    () =>
+      sales.filter(
+        (sale) => sale.status === 'completed' && isIsoInPeriodBounds(sale.createdAt, bounds)
+      ),
+    [bounds, sales]
+  );
+
+  const channelMargins = useMemo((): ChannelMarginRow[] => {
+    const totals: Record<SaleChannelKey, { revenue: number; cogs: number }> = {
+      pos: { revenue: 0, cogs: 0 },
+      online: { revenue: 0, cogs: 0 },
+      table: { revenue: 0, cogs: 0 },
+    };
+
+    completedInBounds.forEach((sale) => {
+      const channel: SaleChannelKey =
+        sale.channel === 'online' || sale.channel === 'table' ? sale.channel : 'pos';
+      const revenue = Number(sale.total) || Number(sale.subtotal) || 0;
+      const cogs = Number(sale.totalCost) || 0;
+      totals[channel].revenue += revenue;
+      totals[channel].cogs += cogs;
+    });
+
+    return CHANNEL_MARGIN_ORDER.map((channel) => {
+      const { revenue, cogs } = totals[channel];
+      return {
+        channel,
+        label: CHANNEL_MARGIN_LABELS[channel],
+        revenue,
+        cogs,
+        marginPct: revenue > 0 ? ((revenue - cogs) / revenue) * 100 : null,
+      };
+    });
+  }, [completedInBounds]);
+
+  const payrollAmount = useMemo(
+    () =>
+      sumPayrollPayables(payables, bounds, (dateOnly) =>
+        isDateOnlyInPeriodBounds(dateOnly, bounds)
+      ),
+    [bounds, payables]
+  );
+
+  const laborPercent = useMemo(
+    () => laborCostPercent(payrollAmount, accrual.netRevenue),
+    [accrual.netRevenue, payrollAmount]
+  );
+
+  const cmvDrift = useMemo(() => {
+    const lines = completedInBounds.flatMap((sale) =>
+      (sale.items || [])
+        .filter((item) => Boolean(item.productId))
+        .map((item) => ({ productId: item.productId, qty: Number(item.qty) || 0 }))
+    );
+    const realTotalCost = completedInBounds.reduce(
+      (sum, sale) => sum + (Number(sale.totalCost) || 0),
+      0
+    );
+    const costByProductId: Record<string, number> = {};
+    products.forEach((product) => {
+      if (typeof product.costPrice === 'number') {
+        costByProductId[product.id] = product.costPrice;
+      }
+    });
+    return computeCmvDrift({ lines, realTotalCost, costByProductId });
+  }, [completedInBounds, products]);
 
   // Sparkline series
   const dailyCats = useMemo(
@@ -601,6 +697,88 @@ export function OverviewSalesFinanceView() {
                 series: profitSpark,
               }}
             />
+          </Grid>
+
+          {/* Faixa 2b: Margem por canal + Peso da folha + CMV drift */}
+          <Grid xs={12} lg={6}>
+            <Card sx={{ height: 1, display: 'flex', flexDirection: 'column' }}>
+              <CardHeader
+                title="Margem por Canal"
+                subheader="Receita × CMV das vendas concluídas no período"
+                sx={{ mb: 1 }}
+              />
+              <Scrollbar>
+                <Table sx={{ minWidth: 420 }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Canal</TableCell>
+                      <TableCell align="right">Receita</TableCell>
+                      <TableCell align="right">CMV</TableCell>
+                      <TableCell align="right">Margem</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {channelMargins.map((row) => (
+                      <TableRow key={row.channel}>
+                        <TableCell>
+                          <Typography variant="subtitle2">{row.label}</Typography>
+                        </TableCell>
+                        <TableCell align="right">{fCurrency(row.revenue)}</TableCell>
+                        <TableCell align="right">{fCurrency(row.cogs)}</TableCell>
+                        <TableCell align="right">
+                          {row.marginPct === null ? (
+                            '—'
+                          ) : (
+                            <Label
+                              variant="soft"
+                              color={row.marginPct >= 30 ? 'success' : 'warning'}
+                            >
+                              {fPercent(row.marginPct)}
+                            </Label>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Scrollbar>
+            </Card>
+          </Grid>
+
+          <Grid xs={12} sm={6} lg={3}>
+            <Card sx={{ p: 3, height: 1 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                {t('kpi.laborCostPercent', { defaultValue: 'Peso da folha' })}
+              </Typography>
+              <Typography variant="h4" sx={{ mt: 1 }}>
+                {laborPercent === null ? '—' : fPercent(laborPercent)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Folha: {fCurrency(payrollAmount)} • Receita líquida:{' '}
+                {fCurrency(accrual.netRevenue)}
+              </Typography>
+            </Card>
+          </Grid>
+
+          <Grid xs={12} sm={6} lg={3}>
+            <Card sx={{ p: 3, height: 1 }}>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                <Typography variant="subtitle2" color="text.secondary">
+                  {t('kpi.cmvDrift', { defaultValue: 'CMV teórico × real' })}
+                </Typography>
+                {cmvDrift.alert && (
+                  <Label variant="soft" color="error">
+                    Alerta
+                  </Label>
+                )}
+              </Stack>
+              <Typography variant="h4" sx={{ mt: 1 }}>
+                {cmvDrift.varPct === null ? '—' : fPercent(cmvDrift.varPct * 100)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Teórico: {fCurrency(cmvDrift.theoretical)} • Real: {fCurrency(cmvDrift.real)}
+              </Typography>
+            </Card>
           </Grid>
 
           {/* Faixa 3: Comparativo PDV vs Online/Delivery vs Mesas + Formas de Pagamento */}
