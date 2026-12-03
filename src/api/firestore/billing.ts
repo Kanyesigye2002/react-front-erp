@@ -108,6 +108,10 @@ export type SubscriptionInvoice = {
   paidAt: string | null;
   invoiceUrl: string | null;
   billingType: string;
+  planCode?: PlanCode;
+  planId?: string;
+  periodStart?: string | null;
+  periodEnd?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -247,6 +251,10 @@ export async function saveEnterpriseBillingCards(
 }
 
 function mapInvoice(id: string, data: Record<string, unknown>): SubscriptionInvoice {
+  const codeRaw = data.planCode != null ? String(data.planCode) : null;
+  const planCode: PlanCode | undefined =
+    codeRaw === 'pro' || codeRaw === 'ultra' || codeRaw === 'free' ? codeRaw : undefined;
+
   return {
     id,
     asaasPaymentId: String(data.asaasPaymentId ?? id),
@@ -256,6 +264,10 @@ function mapInvoice(id: string, data: Record<string, unknown>): SubscriptionInvo
     paidAt: data.paidAt != null ? String(data.paidAt) : null,
     invoiceUrl: data.invoiceUrl != null ? String(data.invoiceUrl) : null,
     billingType: String(data.billingType ?? ''),
+    planCode,
+    planId: data.planId != null ? String(data.planId) : undefined,
+    periodStart: data.periodStart != null ? String(data.periodStart) : null,
+    periodEnd: data.periodEnd != null ? String(data.periodEnd) : null,
     createdAt: String(data.createdAt ?? ''),
     updatedAt: String(data.updatedAt ?? ''),
   };

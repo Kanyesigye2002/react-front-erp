@@ -139,6 +139,18 @@ export type Enterprise = {
   onlineStore?: OnlineStoreConfig;
   subscription?: EnterpriseSubscription;
   billingCards?: PersistedBillingCard[];
+  billingAddressSameAsCompany?: boolean;
+  billingAddress?: {
+    name: string;
+    phone: string;
+    zipCode: string;
+    address: string;
+    addressNumber: string;
+    complement?: string;
+    neighborhood: string;
+    city: string;
+    state: string;
+  } | null;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -349,9 +361,30 @@ function mapEnterprise(id: string, data: Record<string, unknown>): Enterprise {
     onlineStore: mapOnlineStore(data.onlineStore),
     subscription: mapEnterpriseSubscription(data.subscription),
     billingCards: mapEnterpriseBillingCards(data.billingCards),
+    billingAddressSameAsCompany: data.billingAddressSameAsCompany !== false,
+    billingAddress: mapBillingAddressObject(data.billingAddress),
     uiSettings: mapUiSettings(data.uiSettings),
     createdAt: data.createdAt != null ? String(data.createdAt) : undefined,
     updatedAt: data.updatedAt != null ? String(data.updatedAt) : undefined,
+  };
+}
+
+function mapBillingAddressObject(
+  raw: unknown
+): Enterprise['billingAddress'] {
+  if (raw == null) return null;
+  if (!raw || typeof raw !== 'object') return null;
+  const addr = raw as Record<string, unknown>;
+  return {
+    name: String(addr.name ?? ''),
+    phone: String(addr.phone ?? ''),
+    zipCode: String(addr.zipCode ?? ''),
+    address: String(addr.address ?? ''),
+    addressNumber: String(addr.addressNumber ?? ''),
+    complement: addr.complement ? String(addr.complement) : undefined,
+    neighborhood: String(addr.neighborhood ?? ''),
+    city: String(addr.city ?? ''),
+    state: String(addr.state ?? ''),
   };
 }
 
@@ -573,6 +606,8 @@ export async function updateEnterpriseSettings(
   data: Partial<EnterpriseAddressInput> & {
     name?: string;
     uiSettings?: EnterpriseUiSettings;
+    billingAddressSameAsCompany?: boolean;
+    billingAddress?: Enterprise['billingAddress'];
   }
 ): Promise<void> {
   const ref = doc(FIRESTORE, 'enterprises', enterpriseId);
