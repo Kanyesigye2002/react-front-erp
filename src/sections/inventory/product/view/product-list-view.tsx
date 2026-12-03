@@ -320,7 +320,7 @@ export function ProductListView() {
                   try {
                     await seedDemoErpCatalog(enterpriseId);
                     toast.success(
-                      'Produtos, Combos, Promoções, Fornecedor e Lotes de teste carregados com sucesso!'
+                      'Catálogo demo carregado: açaí, peixe (beneficiamento), combos, fornecedor e lotes.'
                     );
                     await loadProducts();
                   } catch (error) {
