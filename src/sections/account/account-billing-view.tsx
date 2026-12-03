@@ -52,7 +52,6 @@ import { AccountBillingValidatingDialog } from './account-billing-validating-dia
 import {
   formatBillingAddressLine,
   AccountBillingNewCardDialog,
-  extractCompanyBillingAddress,
 } from './account-billing-new-card-dialog';
 
 import type { BillingPayMethod } from './account-billing-payment';
@@ -421,19 +420,6 @@ export function AccountBillingView() {
     [cards, selectedCardId]
   );
 
-  const companyAddr = useMemo(() => extractCompanyBillingAddress(enterprise), [enterprise]);
-  const activeAddr =
-    paymentMethod === 'credit_card' && selectedCard?.billingAddress
-      ? selectedCard.billingAddress
-      : companyAddr;
-
-  const billingName = activeAddr.name || enterprise?.name || enterprise?.tradeName;
-  const billingAddress = formatBillingAddressLine(activeAddr);
-  const billingPhone = activeAddr.phone || enterprise?.phone;
-  const isCustomAddress = Boolean(
-    paymentMethod === 'credit_card' && selectedCard && !selectedCard.useCompanyAddress
-  );
-
   const sameAsCompany = enterprise?.billingAddressSameAsCompany !== false;
   const canEditBillingAddress = user?.role === 'admin';
   const effectiveBillingAddress = useMemo(
@@ -748,6 +734,7 @@ export function AccountBillingView() {
             selectedCard={selectedCard}
             onSelectPlan={setSelectedPlanId}
             onOpenPaymentModal={paymentModalOpen.onTrue}
+            onOpenAddressModal={addressModalOpen.onTrue}
             onUpgrade={handleUpgrade}
             onCancel={confirmCancel.onTrue}
             upgrading={validating.value}
@@ -758,10 +745,6 @@ export function AccountBillingView() {
             paymentMethod={paymentMethod}
             cards={cards}
             selectedCardId={selectedCard?.id || ''}
-            billingName={billingName}
-            billingAddress={billingAddress}
-            billingPhone={billingPhone}
-            isCustomAddress={isCustomAddress}
             onPaymentMethodChange={setPaymentMethod}
             onSelectCard={handleSelectCard}
             onOpenPaymentModal={paymentModalOpen.onTrue}
@@ -772,6 +755,10 @@ export function AccountBillingView() {
 
           <AccountBillingAddressCard
             addressLine={effectiveBillingAddressLine}
+            billingName={
+              effectiveBillingAddress.name || enterprise?.name || enterprise?.tradeName || ''
+            }
+            billingPhone={effectiveBillingAddress.phone || enterprise?.phone || ''}
             sameAsCompany={sameAsCompany}
             canEdit={canEditBillingAddress}
             onEdit={addressModalOpen.onTrue}

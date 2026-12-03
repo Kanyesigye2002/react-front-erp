@@ -25,10 +25,6 @@ type Props = CardProps & {
   paymentMethod: BillingPayMethod;
   cards: SavedBillingCard[];
   selectedCardId: string;
-  billingName?: string;
-  billingAddress?: string;
-  billingPhone?: string;
-  isCustomAddress?: boolean;
   onPaymentMethodChange: (method: BillingPayMethod) => void;
   onSelectCard: (card: SavedBillingCard) => void;
   onOpenPaymentModal: () => void;
@@ -41,10 +37,6 @@ export function AccountBillingPayment({
   paymentMethod,
   cards,
   selectedCardId,
-  billingName,
-  billingAddress,
-  billingPhone,
-  isCustomAddress,
   onPaymentMethodChange,
   onSelectCard,
   onOpenPaymentModal,
@@ -192,37 +184,6 @@ export function AccountBillingPayment({
             </Button>
           </Paper>
         )}
-
-        <Card variant="outlined">
-          <CardHeader
-            title={t('billing.billingAddress')}
-            subheader={
-              isCustomAddress
-                ? t('billing.customBillingAddress')
-                : t('billing.companyAddressRegistered')
-            }
-          />
-          <Stack spacing={1} sx={{ px: 3, pb: 3, typography: 'body2' }}>
-            <Typography>
-              <Box component="span" sx={{ color: 'text.secondary' }}>
-                {t('billing.billingName')}:{' '}
-              </Box>
-              {billingName || '—'}
-            </Typography>
-            <Typography>
-              <Box component="span" sx={{ color: 'text.secondary' }}>
-                {t('billing.billingAddress')}:{' '}
-              </Box>
-              {billingAddress || '—'}
-            </Typography>
-            <Typography>
-              <Box component="span" sx={{ color: 'text.secondary' }}>
-                {t('billing.billingPhone')}:{' '}
-              </Box>
-              {billingPhone || '—'}
-            </Typography>
-          </Stack>
-        </Card>
       </Stack>
     </Card>
   );

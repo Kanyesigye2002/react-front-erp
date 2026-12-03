@@ -602,7 +602,7 @@ export function AccountBillingSuccessDialog({
 
 1. Import `useEnterpriseSubscription` and success dialog.
 2. Keep existing load for plans/invoices/config; sync local `enterprise` state from snapshot when present (`setEnterprise(liveEnterprise)`).
-3. On `startSubscription` start (PIX or card):  
+3. On `startSubscription` start (PIX or card):
    `sessionStorage.setItem('erp_billing_awaiting_activation', plan.code)`.
 4. `useEffect` watching `subscription`:
    - If `subscription?.status === 'active'` AND `sessionStorage.getItem('erp_billing_awaiting_activation')` is set → open success dialog, set confirmed plan from storage/subscription, `sessionStorage.removeItem(...)`, `invalidateBillingCache`, close PIX/validating, refresh invoices once.

@@ -22,6 +22,8 @@ import { PlanFreeIcon, PlanStarterIcon, PlanPremiumIcon } from 'src/assets/icons
 import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
 
+import { resolveEffectiveBillingAddress } from 'src/sections/billing/billing-address';
+
 import {
   formatBillingAddressLine,
   extractCompanyBillingAddress,
@@ -40,6 +42,7 @@ type Props = {
   selectedCard: SavedBillingCard | null;
   onSelectPlan: (planId: string) => void;
   onOpenPaymentModal: () => void;
+  onOpenAddressModal: () => void;
   onUpgrade: () => void;
   onCancel: () => void;
   upgrading: boolean;
@@ -61,6 +64,7 @@ export function AccountBillingPlan({
   selectedCard,
   onSelectPlan,
   onOpenPaymentModal,
+  onOpenAddressModal,
   onUpgrade,
   onCancel,
   upgrading,
@@ -89,14 +93,16 @@ export function AccountBillingPlan({
   const canCancel = Boolean(currentCode !== 'free' && sub && !sub.cancelAtPeriodEnd);
 
   const companyAddr = extractCompanyBillingAddress(enterprise);
-  const activeAddr =
-    paymentMethod === 'credit_card' && selectedCard?.billingAddress
-      ? selectedCard.billingAddress
-      : companyAddr;
+  const effectiveAddr = resolveEffectiveBillingAddress({
+    billingAddressSameAsCompany: enterprise?.billingAddressSameAsCompany,
+    billingAddress: enterprise?.billingAddress,
+    company: companyAddr,
+  });
 
-  const billingName = activeAddr.name || enterprise?.name || '—';
-  const addressLine = formatBillingAddressLine(activeAddr) || '—';
-  const billingPhone = activeAddr.phone || enterprise?.phone || '—';
+  const billingName = effectiveAddr.name || enterprise?.name || enterprise?.tradeName || '—';
+  const addressLine = formatBillingAddressLine(effectiveAddr) || '—';
+  const billingPhone = effectiveAddr.phone || enterprise?.phone || '—';
+  const sameAsCompany = enterprise?.billingAddressSameAsCompany !== false;
 
   const paymentMethodLabel =
     paymentMethod === 'credit_card'
@@ -192,28 +198,37 @@ export function AccountBillingPlan({
 
         <Grid container spacing={{ xs: 0.5, md: 2 }}>
           <Grid xs={12} md={4} sx={{ color: 'text.secondary' }}>
-            {t('billing.billingName')}
-          </Grid>
-          <Grid xs={12} md={8} sx={{ typography: 'subtitle2' }}>
-            {billingName}
-          </Grid>
-        </Grid>
-
-        <Grid container spacing={{ xs: 0.5, md: 2 }}>
-          <Grid xs={12} md={4} sx={{ color: 'text.secondary' }}>
             {t('billing.billingAddress')}
           </Grid>
-          <Grid xs={12} md={8} sx={{ color: 'text.secondary' }}>
-            {addressLine}
-          </Grid>
-        </Grid>
-
-        <Grid container spacing={{ xs: 0.5, md: 2 }}>
-          <Grid xs={12} md={4} sx={{ color: 'text.secondary' }}>
-            {t('billing.billingPhone')}
-          </Grid>
-          <Grid xs={12} md={8} sx={{ color: 'text.secondary' }}>
-            {billingPhone}
+          <Grid xs={12} md={8}>
+            <Button
+              onClick={onOpenAddressModal}
+              endIcon={<Iconify width={16} icon="eva:arrow-ios-downward-fill" />}
+              sx={{
+                typography: 'subtitle2',
+                p: 0,
+                borderRadius: 0,
+                textAlign: 'left',
+                maxWidth: 1,
+                justifyContent: 'flex-start',
+              }}
+            >
+              <Box component="span" sx={{ display: 'block', minWidth: 0 }}>
+                <Box component="span" sx={{ display: 'block' }}>
+                  {billingName}
+                  {sameAsCompany
+                    ? ` · ${t('billing.addressSameAsCompany')}`
+                    : ` · ${t('billing.addressBillingOnly')}`}
+                </Box>
+                <Box
+                  component="span"
+                  sx={{ display: 'block', color: 'text.secondary', typography: 'body2' }}
+                >
+                  {addressLine}
+                  {billingPhone && billingPhone !== '—' ? ` · ${billingPhone}` : ''}
+                </Box>
+              </Box>
+            </Button>
           </Grid>
         </Grid>
 
