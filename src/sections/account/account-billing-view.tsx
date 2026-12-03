@@ -34,6 +34,7 @@ import { toast } from 'src/components/snackbar';
 import { ConfirmDialog } from 'src/components/custom-dialog';
 
 import { shouldDowngradeAfterGrace } from 'src/sections/billing/subscription-domain';
+import { resolveEffectiveBillingAddress } from 'src/sections/billing/billing-address';
 
 import { useAuthContext } from 'src/auth/hooks';
 
@@ -42,8 +43,10 @@ import { AccountBillingPayment } from './account-billing-payment';
 import { AccountBillingHistory } from './account-billing-history';
 import { AccountBillingSkeleton } from './account-billing-skeleton';
 import { AccountBillingPixDialog } from './account-billing-pix-dialog';
+import { AccountBillingAddressCard } from './account-billing-address-card';
 import { AccountBillingSuccessDialog } from './account-billing-success-dialog';
 import { AccountBillingInvoiceDialog } from './account-billing-invoice-dialog';
+import { AccountBillingAddressDialog } from './account-billing-address-dialog';
 import { AccountBillingCardListDialog } from './account-billing-card-list-dialog';
 import { AccountBillingValidatingDialog } from './account-billing-validating-dialog';
 import {
@@ -208,6 +211,7 @@ export function AccountBillingView() {
   const validating = useBoolean();
   const paymentModalOpen = useBoolean();
   const newCardModalOpen = useBoolean();
+  const addressModalOpen = useBoolean();
   const successOpen = useBoolean();
 
   const [loading, setLoading] = useState(true);
@@ -414,6 +418,29 @@ export function AccountBillingView() {
   const isCustomAddress = Boolean(
     paymentMethod === 'credit_card' && selectedCard && !selectedCard.useCompanyAddress
   );
+
+  const sameAsCompany = enterprise?.billingAddressSameAsCompany !== false;
+  const canEditBillingAddress = user?.role === 'admin';
+  const effectiveBillingAddress = useMemo(
+    () =>
+      resolveEffectiveBillingAddress({
+        billingAddressSameAsCompany: enterprise?.billingAddressSameAsCompany,
+        billingAddress: enterprise?.billingAddress,
+        company: {
+          name: enterprise?.name || enterprise?.tradeName,
+          phone: enterprise?.phone,
+          zipCode: enterprise?.zipCode,
+          address: enterprise?.address,
+          addressNumber: enterprise?.addressNumber,
+          complement: enterprise?.complement,
+          neighborhood: enterprise?.neighborhood,
+          city: enterprise?.city,
+          state: enterprise?.state,
+        },
+      }),
+    [enterprise]
+  );
+  const effectiveBillingAddressLine = formatBillingAddressLine(effectiveBillingAddress);
 
   const sub = enterprise?.subscription;
   const pastDue = sub?.status === 'past_due';
@@ -727,6 +754,13 @@ export function AccountBillingView() {
             onSetPrimaryCard={handleSetPrimaryCard}
             onDeleteCard={handleDeleteCard}
           />
+
+          <AccountBillingAddressCard
+            addressLine={effectiveBillingAddressLine}
+            sameAsCompany={sameAsCompany}
+            canEdit={canEditBillingAddress}
+            onEdit={addressModalOpen.onTrue}
+          />
         </Grid>
 
         <Grid xs={12} md={4}>
@@ -767,6 +801,15 @@ export function AccountBillingView() {
         enterprise={enterprise}
         onAddCard={handleAddCard}
       />
+
+      {enterpriseId && (
+        <AccountBillingAddressDialog
+          open={addressModalOpen.value}
+          onClose={addressModalOpen.onFalse}
+          enterprise={enterprise}
+          enterpriseId={enterpriseId}
+        />
+      )}
 
       <AccountBillingValidatingDialog
         open={validating.value}

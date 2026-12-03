@@ -8,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import Stack from '@mui/material/Stack';
+import Alert from '@mui/material/Alert';
 import Divider from '@mui/material/Divider';
 import Collapse from '@mui/material/Collapse';
 import IconButton from '@mui/material/IconButton';
@@ -68,6 +69,13 @@ export function AccountCompanyForm() {
 
   const canEdit =
     Boolean(user?.platformAdmin) || user?.role === 'admin' || user?.role === 'gestor';
+
+  const mirroredHintKey = 'billing.companyAddressMirroredHint';
+  const mirroredHintRaw = t(mirroredHintKey);
+  const mirroredHint =
+    !mirroredHintRaw || mirroredHintRaw === mirroredHintKey
+      ? 'Este endereço também é usado na cobrança da assinatura'
+      : mirroredHintRaw;
 
   const defaultValues = useMemo<AccountCompanySchemaType>(
     () => ({
@@ -288,6 +296,11 @@ export function AccountCompanyForm() {
           <Collapse in={openAddress.value}>
             <Divider />
             <Stack spacing={3} sx={{ p: 3 }}>
+              {enterprise?.billingAddressSameAsCompany !== false && (
+                <Alert severity="info" variant="outlined">
+                  {mirroredHint}
+                </Alert>
+              )}
               <Box
                 columnGap={2}
                 rowGap={3}
