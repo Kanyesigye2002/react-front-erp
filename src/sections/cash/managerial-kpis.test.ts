@@ -7,6 +7,7 @@ import {
   breakEvenPoint,
   laborCostPercent,
   projectLiquidity,
+  sumPayrollPayables,
 } from './managerial-kpis';
 
 describe('KPI_THRESHOLDS', () => {
@@ -71,5 +72,55 @@ describe('projectLiquidity', () => {
       openPayables: [],
     });
     expect(result).toBe(1000);
+  });
+  it('includes overdue items before asOf', () => {
+    const result = projectLiquidity({
+      closingBalance: 1000,
+      asOf: '2026-12-03',
+      windowDays: 7,
+      openReceivables: [{ dueDate: '2026-11-20', amount: 100 }],
+      openPayables: [{ dueDate: '2026-12-01', amount: 40 }],
+    });
+    expect(result).toBe(1060);
+  });
+});
+
+describe('sumPayrollPayables', () => {
+  const alwaysInBounds = () => true;
+
+  it('sums operating payroll by default', () => {
+    const total = sumPayrollPayables(
+      [
+        { category: 'payroll', amount: 500, status: 'open', startDate: '2026-12-01' },
+        { category: 'rent', amount: 200, status: 'open', startDate: '2026-12-01' },
+      ],
+      {},
+      alwaysInBounds
+    );
+    expect(total).toBe(500);
+  });
+
+  it('excludes payroll with dreClass ignore', () => {
+    const total = sumPayrollPayables(
+      [
+        {
+          category: 'payroll',
+          amount: 500,
+          status: 'open',
+          startDate: '2026-12-01',
+          dreClass: 'ignore',
+        },
+        {
+          category: 'payroll',
+          amount: 300,
+          status: 'open',
+          startDate: '2026-12-01',
+          dreClass: 'operating',
+        },
+      ],
+      {},
+      alwaysInBounds
+    );
+    expect(total).toBe(300);
   });
 });

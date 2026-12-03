@@ -1,4 +1,10 @@
+import type { FinancialCategory } from 'src/api/firestore/payables';
+
 import dayjs from 'dayjs';
+
+import { resolvePayableDreClass } from './accrual-dre';
+
+import type { DreClass } from './accrual-dre';
 
 // ----------------------------------------------------------------------
 
@@ -17,23 +23,20 @@ export function projectLiquidity(input: {
   asOf: string;
   windowDays: 7 | 15 | 30;
 }): number {
-  const windowStart = dayjs(input.asOf);
-  const windowEnd = windowStart.add(input.windowDays, 'day');
+  const windowEnd = dayjs(input.asOf).add(input.windowDays, 'day');
 
-  const isDueInWindow = (dueDate: string) => {
+  // Include overdue (dueDate < asOf) and items due through end of forward window.
+  const isDueByWindowEnd = (dueDate: string) => {
     const due = dayjs(dueDate);
-    return (
-      (due.isAfter(windowStart, 'day') || due.isSame(windowStart, 'day')) &&
-      (due.isBefore(windowEnd, 'day') || due.isSame(windowEnd, 'day'))
-    );
+    return due.isBefore(windowEnd, 'day') || due.isSame(windowEnd, 'day');
   };
 
   const receivablesInWindow = input.openReceivables
-    .filter((item) => isDueInWindow(item.dueDate))
+    .filter((item) => isDueByWindowEnd(item.dueDate))
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   const payablesInWindow = input.openPayables
-    .filter((item) => isDueInWindow(item.dueDate))
+    .filter((item) => isDueByWindowEnd(item.dueDate))
     .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   return round2(input.closingBalance + receivablesInWindow - payablesInWindow);
@@ -74,12 +77,13 @@ export function wasteRatio(rawQtyUsed: number, outputQty: number): number | null
 
 export function sumPayrollPayables(
   payables: {
-    category: string;
+    category: FinancialCategory | string;
     amount: number;
     status: string;
     active?: boolean;
     competenceDate?: string;
     startDate: string;
+    dreClass?: DreClass;
   }[],
   bounds: { start?: unknown; end?: unknown },
   isInBounds: (dateOnly: string, bounds: { start?: unknown; end?: unknown }) => boolean
@@ -88,6 +92,14 @@ export function sumPayrollPayables(
     if (payable.active === false) return sum;
     if (payable.status === 'cancelled') return sum;
     if (payable.category !== 'payroll') return sum;
+    if (
+      resolvePayableDreClass({
+        category: payable.category as FinancialCategory,
+        dreClass: payable.dreClass,
+      }) !== 'operating'
+    ) {
+      return sum;
+    }
 
     const competence = payable.competenceDate || payable.startDate;
     if (!isInBounds(competence, bounds)) return sum;

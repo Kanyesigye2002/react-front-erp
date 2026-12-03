@@ -193,12 +193,12 @@ export function CashLedgerView() {
 
   const fullLedgerClosingBalance = useMemo(
     () =>
-      buildCashLedger(sessions, bounds, {
+      buildCashLedger(sessions, undefined, {
         sales,
         excludeOpeningFromBalance: true,
         accountFilter: 'all',
       }).summary.closingBalance,
-    [sessions, bounds, sales]
+    [sessions, sales]
   );
 
   const openSession = useMemo(

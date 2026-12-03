@@ -15,6 +15,8 @@ import ListItemText from '@mui/material/ListItemText';
 import { fDate, fDateTime } from 'src/utils/format-time';
 import { fNumber, fCurrency } from 'src/utils/format-number';
 
+import { useTranslate } from 'src/locales';
+
 import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
 import { usePopover, CustomPopover } from 'src/components/custom-popover';
@@ -25,14 +27,18 @@ import type { FefoStatus } from './fefo';
 
 // ----------------------------------------------------------------------
 
-const FEFO_LABEL: Record<
-  FefoStatus,
-  { color: 'error' | 'warning' | 'success' | 'default'; text: string }
-> = {
-  expired: { color: 'error', text: 'Vencido' },
-  warning: { color: 'warning', text: '≤7d' },
-  ok: { color: 'success', text: 'OK' },
-  unknown: { color: 'default', text: '—' },
+const FEFO_COLOR: Record<FefoStatus, 'error' | 'warning' | 'success' | 'default'> = {
+  expired: 'error',
+  warning: 'warning',
+  ok: 'success',
+  unknown: 'default',
+};
+
+const FEFO_I18N_KEY: Record<FefoStatus, string> = {
+  expired: 'kpi.fefoExpired',
+  warning: 'kpi.fefoWarning',
+  ok: 'kpi.fefoOk',
+  unknown: 'kpi.fefoUnknown',
 };
 
 // ----------------------------------------------------------------------
@@ -53,6 +59,7 @@ export function BatchTableRow({
   visibleColumns,
 }: Props) {
   const popover = usePopover();
+  const { t } = useTranslate('common');
 
   const isVisible = (colId: string) => visibleColumns?.[colId] !== false;
   const isRaw = row.productType === 'raw';
@@ -63,7 +70,8 @@ export function BatchTableRow({
   const isOut = row.remainingQty <= 0;
   const stockColor = isOut ? 'default' : isLow ? 'warning' : 'success';
   const fefoStatus = classifyExpiry(row.expiresAt, new Date());
-  const fefoMeta = FEFO_LABEL[fefoStatus];
+  const fefoColor = FEFO_COLOR[fefoStatus];
+  const fefoText = t(FEFO_I18N_KEY[fefoStatus]);
 
   return (
     <>
@@ -155,8 +163,8 @@ export function BatchTableRow({
               <Typography variant="body2" color="text.secondary">
                 {row.expiresAt ? fDate(row.expiresAt) : '—'}
               </Typography>
-              <Label variant="soft" color={fefoMeta.color}>
-                {fefoMeta.text}
+              <Label variant="soft" color={fefoColor}>
+                {fefoText}
               </Label>
             </Stack>
           </TableCell>
