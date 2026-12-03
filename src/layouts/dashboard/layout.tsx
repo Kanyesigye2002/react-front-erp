@@ -2,8 +2,10 @@ import type { SettingsState } from 'src/components/settings';
 import type { NavSectionProps } from 'src/components/nav-section';
 import type { Theme, SxProps, CSSObject, Breakpoint } from '@mui/material/styles';
 
-import { useMemo } from 'react';
+import { useMemo, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 
+import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
 import { iconButtonClasses } from '@mui/material/IconButton';
 
@@ -57,8 +59,9 @@ export function DashboardLayout(props: DashboardLayoutProps) {
 }
 
 function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
-  const { focused: posFocused } = usePosFocusMode();
+  const { focused: posFocused, setFocused: setPosFocused } = usePosFocusMode();
   const theme = useTheme();
+  const { pathname } = useLocation();
 
   const mobileNavOpen = useBoolean();
 
@@ -83,6 +86,15 @@ function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
 
   const isNavVertical = isNavMini || settings.navLayout === 'vertical';
 
+  // Exit POS focus when leaving the checkout route (never on remount cleanup).
+  useEffect(() => {
+    const onPosCheckout =
+      pathname === paths.dashboard.pos.root || pathname === `${paths.dashboard.pos.root}/`;
+    if (!onPosCheckout && posFocused) {
+      setPosFocused(false);
+    }
+  }, [pathname, posFocused, setPosFocused]);
+
   return (
     <>
       {!posFocused && (
@@ -97,95 +109,100 @@ function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
 
       <LayoutSection
         /** **************************************
-         * Header
+         * Header — keep mounted; hide with CSS so Outlet/cart never remounts
          *************************************** */
         headerSection={
-          posFocused ? null : (
-          <HeaderBase
-            layoutQuery={layoutQuery}
-            disableElevation={isNavVertical}
-            onOpenNav={mobileNavOpen.onTrue}
-            data={{
-              nav: navData,
-              langs: allLangs,
-              account: _account.filter(
-                (item) =>
-                  item.href !== paths.dashboard.account.billing || user?.role === 'admin'
-              ),
-              notifications,
+          <Box
+            sx={{
+              display: posFocused ? 'none' : 'block',
+              width: 1,
             }}
-            slotsDisplay={{
-              signIn: false,
-              purchase: user?.role === 'admin',
-              helpLink: false,
-              contacts: false,
-              notifications: true,
-            }}
-            slots={{
-              rightAreaStart: <PwaInstallButton variant="icon" label="Instalar App" />,
-              topArea: (
-                <>
-                  <UserSwitchBanner />
-                  <OfflineBanner />
-                </>
-              ),
-              bottomArea:
-                posFocused || !isNavHorizontal ? null : (
-                <NavHorizontal
-                  data={navData}
-                  layoutQuery={layoutQuery}
-                  cssVars={navColorVars.section}
-                  slotProps={navSlotProps}
-                />
-              ),
-            }}
-            slotProps={{
-              toolbar: {
-                sx: {
-                  [`& [data-slot="logo"]`]: {
-                    display: 'none',
-                  },
-                  [`& [data-area="right"]`]: {
-                    gap: { xs: 0, sm: 0.75 },
-                  },
-                  ...(isNavHorizontal && {
-                    bgcolor: 'var(--layout-nav-bg)',
-                    [`& .${iconButtonClasses.root}`]: {
-                      color: 'var(--layout-nav-text-secondary-color)',
-                    },
-                    [theme.breakpoints.up(layoutQuery)]: {
-                      height: 'var(--layout-nav-horizontal-height)',
-                    },
-                    [`& [data-slot="workspaces"]`]: {
-                      color: 'var(--layout-nav-text-primary-color)',
-                    },
+          >
+            <HeaderBase
+              layoutQuery={layoutQuery}
+              disableElevation={isNavVertical}
+              onOpenNav={mobileNavOpen.onTrue}
+              data={{
+                nav: navData,
+                langs: allLangs,
+                account: _account.filter(
+                  (item) =>
+                    item.href !== paths.dashboard.account.billing || user?.role === 'admin'
+                ),
+                notifications,
+              }}
+              slotsDisplay={{
+                signIn: false,
+                purchase: user?.role === 'admin',
+                helpLink: false,
+                contacts: false,
+                notifications: true,
+              }}
+              slots={{
+                rightAreaStart: <PwaInstallButton variant="icon" label="Instalar App" />,
+                topArea: (
+                  <>
+                    <UserSwitchBanner />
+                    <OfflineBanner />
+                  </>
+                ),
+                bottomArea:
+                  posFocused || !isNavHorizontal ? null : (
+                    <NavHorizontal
+                      data={navData}
+                      layoutQuery={layoutQuery}
+                      cssVars={navColorVars.section}
+                      slotProps={navSlotProps}
+                    />
+                  ),
+              }}
+              slotProps={{
+                toolbar: {
+                  sx: {
                     [`& [data-slot="logo"]`]: {
                       display: 'none',
-                      [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
                     },
-                    [`& [data-slot="divider"]`]: {
-                      [theme.breakpoints.up(layoutQuery)]: {
-                        display: 'flex',
+                    [`& [data-area="right"]`]: {
+                      gap: { xs: 0, sm: 0.75 },
+                    },
+                    ...(isNavHorizontal && {
+                      bgcolor: 'var(--layout-nav-bg)',
+                      [`& .${iconButtonClasses.root}`]: {
+                        color: 'var(--layout-nav-text-secondary-color)',
                       },
-                    },
-                  }),
+                      [theme.breakpoints.up(layoutQuery)]: {
+                        height: 'var(--layout-nav-horizontal-height)',
+                      },
+                      [`& [data-slot="workspaces"]`]: {
+                        color: 'var(--layout-nav-text-primary-color)',
+                      },
+                      [`& [data-slot="logo"]`]: {
+                        display: 'none',
+                        [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
+                      },
+                      [`& [data-slot="divider"]`]: {
+                        [theme.breakpoints.up(layoutQuery)]: {
+                          display: 'flex',
+                        },
+                      },
+                    }),
+                  },
                 },
-              },
-              container: {
-                maxWidth: false,
-                sx: {
-                  ...(isNavVertical && { px: { [layoutQuery]: 5 } }),
+                container: {
+                  maxWidth: false,
+                  sx: {
+                    ...(isNavVertical && { px: { [layoutQuery]: 5 } }),
+                  },
                 },
-              },
-            }}
-          />
-          )
+              }}
+            />
+          </Box>
         }
         /** **************************************
-         * Sidebar
+         * Sidebar — keep mounted; hide via sx (Main covers viewport when focused)
          *************************************** */
         sidebarSection={
-          posFocused || isNavHorizontal ? null : (
+          isNavHorizontal ? null : (
             <NavVertical
               data={navData}
               isNavMini={isNavMini}
@@ -197,6 +214,11 @@ function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
                   'navLayout',
                   settings.navLayout === 'vertical' ? 'mini' : 'vertical'
                 )
+              }
+              sx={
+                posFocused
+                  ? { display: 'none !important' }
+                  : undefined
               }
             />
           )
@@ -236,7 +258,9 @@ function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
           ...sx,
         }}
       >
-        <Main isNavHorizontal={isNavHorizontal}>{children}</Main>
+        <Main isNavHorizontal={isNavHorizontal} posFocused={posFocused}>
+          {children}
+        </Main>
       </LayoutSection>
     </>
   );

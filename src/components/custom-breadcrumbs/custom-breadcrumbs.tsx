@@ -11,7 +11,7 @@ import type { CustomBreadcrumbsProps } from './types';
 // ----------------------------------------------------------------------
 
 export function CustomBreadcrumbs({
-  links,
+  links = [],
   action,
   heading,
   moreLink,
@@ -20,7 +20,8 @@ export function CustomBreadcrumbs({
   sx,
   ...other
 }: CustomBreadcrumbsProps) {
-  const lastLink = links[links.length - 1].name;
+  // Guard empty links — POS focus mode passes [] and must not crash (white screen).
+  const lastLink = links.length > 0 ? links[links.length - 1]?.name : undefined;
 
   const renderHeading = (
     <Typography variant="h4" sx={{ mb: 2, ...slotProps?.heading }}>
