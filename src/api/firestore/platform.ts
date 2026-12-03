@@ -15,6 +15,7 @@ import {
   orderBy,
   updateDoc,
   collection,
+  onSnapshot,
 } from 'firebase/firestore';
 
 import { FIRESTORE, FUNCTIONS } from 'src/lib/firebase';
@@ -465,6 +466,25 @@ export async function getEnterprise(id: string): Promise<Enterprise | null> {
   const snap = await getDoc(doc(FIRESTORE, 'enterprises', id));
   if (!snap.exists()) return null;
   return mapEnterprise(snap.id, snap.data() as Record<string, unknown>);
+}
+
+export function subscribeEnterprise(
+  enterpriseId: string,
+  onData: (enterprise: Enterprise | null) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const ref = doc(FIRESTORE, 'enterprises', enterpriseId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapEnterprise(snap.id, snap.data() as Record<string, unknown>));
+    },
+    (err) => onError?.(err)
+  );
 }
 
 export async function listEnterpriseMembersClient(
