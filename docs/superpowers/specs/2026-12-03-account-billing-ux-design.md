@@ -1,8 +1,8 @@
 # Account Billing UX — Success, Realtime Plan, Invoice Modal, Billing Address
 
-**Date:** 2026-12-03  
-**Status:** Approved for planning (Fatia A)  
-**Route:** `/dashboard/account/billing`  
+**Date:** 2026-12-03
+**Status:** Approved for planning (Fatia A)
+**Route:** `/dashboard/account/billing`
 **Depends on:** `docs/superpowers/specs/2026-11-17-saas-billing-asaas-design.md` (Asaas SaaS already in repo)
 
 ## 1. Context and scope
@@ -96,10 +96,10 @@ periodEnd?: string | null;
 | Action | API |
 |--------|-----|
 | Edit company address while same-as-company | Existing `updateEnterpriseSettings` (company form path) |
-| Toggle / save billing-only address | Extend `updateEnterpriseSettings` to accept `billingAddressSameAsCompany` + `billingAddress` (tenant `admin`) |
-| Invoice enrich | `asaasWebhook` on `PAYMENT_RECEIVED` / `PAYMENT_CONFIRMED` |
+| Toggle / save billing-only address | Extend client `updateEnterpriseSettings` (`updateDoc` on `enterprises/{id}`) with `billingAddressSameAsCompany` + `billingAddress` (rules: tenant admin/gestor may update any keys except `subscription`) |
+| Invoice enrich | `asaasWebhook` on `PAYMENT_RECEIVED` / `PAYMENT_CONFIRMED` (client cannot write invoices) |
 
-Platform-admin-only `updateEnterprise` is **not** the tenant path for this feature.
+Platform-admin-only `updateEnterprise` callable is **not** the tenant path for this feature.
 
 ## 5. UI behavior
 
@@ -154,7 +154,8 @@ New keys under `billing.*` in `src/locales/langs/{pt,en,es}/common.json`. Defaul
 - `src/layouts/components/nav-upgrade.tsx` — consume subscription hook
 - `src/api/firestore/platform.ts` — types + `updateEnterpriseSettings` payload
 - `src/api/firestore/billing.ts` — invoice map + types
-- Cloud Function `updateEnterpriseSettings` (+ webhook invoice enrich in `functions/index.js`)
+- `functions/index.js` `asaasWebhook` — stamp plan/period on invoice payload
+- No new CF for address — reuse client `updateEnterpriseSettings`
 - i18n `common.json` (pt/en/es)
 
 ## 8. Acceptance criteria
