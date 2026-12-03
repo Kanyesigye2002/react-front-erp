@@ -845,9 +845,9 @@ export function AccountBillingView() {
         periodStart={liveSubscription?.currentPeriodStart ?? sub?.currentPeriodStart}
         periodEnd={liveSubscription?.currentPeriodEnd ?? sub?.currentPeriodEnd}
         onContinue={successOpen.onFalse}
-        title="Assinatura ativada"
-        continueLabel="Continuar"
-        periodLabel="Período"
+        title={t('billing.successTitle')}
+        continueLabel={t('billing.successContinue')}
+        periodLabel={t('billing.successPeriod')}
       />
 
       <ConfirmDialog
