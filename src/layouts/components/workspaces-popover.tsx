@@ -13,6 +13,8 @@ import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 
+import { useEnterpriseSubscription } from 'src/hooks/use-enterprise-subscription';
+
 import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 
 import { AUTH } from 'src/lib/firebase';
@@ -52,6 +54,7 @@ export function WorkspacesPopover({ data = [], sx, ...other }: WorkspacesPopover
 
   const mediaQuery = 'sm';
   const activeEnterpriseId = user?.enterpriseId as string | undefined;
+  const { subscription: liveSub } = useEnterpriseSubscription(activeEnterpriseId);
 
   const [loading, setLoading] = useState(Boolean(user));
   const [switchingId, setSwitchingId] = useState<string | null>(null);
@@ -154,7 +157,10 @@ export function WorkspacesPopover({ data = [], sx, ...other }: WorkspacesPopover
     return null;
   }
 
-  const planColor = getPlanLabelColor(currentWorkspace.planCode, currentWorkspace.plan);
+  const livePlanCode = liveSub?.planCode || currentWorkspace.planCode;
+  const planColor = getPlanLabelColor(livePlanCode, currentWorkspace.plan);
+  const livePlanLabel =
+    livePlanCode === 'pro' ? 'Pro' : livePlanCode === 'ultra' ? 'Ultra' : currentWorkspace.plan;
 
   return (
     <>
@@ -204,7 +210,7 @@ export function WorkspacesPopover({ data = [], sx, ...other }: WorkspacesPopover
             display: { xs: 'none', [mediaQuery]: 'inline-flex' },
           }}
         >
-          {currentWorkspace.plan}
+          {livePlanLabel}
         </Label>
 
         {canSwitch && (

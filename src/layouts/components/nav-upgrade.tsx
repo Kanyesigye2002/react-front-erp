@@ -1,7 +1,6 @@
 import type { StackProps } from '@mui/material/Stack';
 
 import { m } from 'framer-motion';
-import { useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -13,9 +12,10 @@ import { alpha as hexAlpha } from '@mui/material/styles';
 import { paths } from 'src/routes/paths';
 import { RouterLink } from 'src/routes/components';
 
+import { useEnterpriseSubscription } from 'src/hooks/use-enterprise-subscription';
+
 import { CONFIG } from 'src/config-global';
 import { varAlpha, bgGradient } from 'src/theme/styles';
-import { getEnterprise } from 'src/api/firestore/platform';
 
 import { Label } from 'src/components/label';
 
@@ -40,25 +40,8 @@ function planLabelColor(code?: string | null): 'success' | 'info' | 'warning' {
 export function NavUpgrade({ sx, ...other }: StackProps) {
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
-  const [planCode, setPlanCode] = useState<string>('free');
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!enterpriseId) {
-      setPlanCode('free');
-      return undefined;
-    }
-    getEnterprise(enterpriseId)
-      .then((ent) => {
-        if (!cancelled) setPlanCode(ent?.subscription?.planCode || 'free');
-      })
-      .catch(() => {
-        if (!cancelled) setPlanCode('free');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [enterpriseId]);
+  const { subscription } = useEnterpriseSubscription(enterpriseId);
+  const planCode = subscription?.planCode || 'free';
 
   const isFree = planCode === 'free';
   const billingHref = paths.dashboard.account.billing;
@@ -123,20 +106,8 @@ export function NavUpgrade({ sx, ...other }: StackProps) {
 export function UpgradeBlock({ sx, ...other }: StackProps) {
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
-  const [planCode, setPlanCode] = useState<string>('free');
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!enterpriseId) return undefined;
-    getEnterprise(enterpriseId)
-      .then((ent) => {
-        if (!cancelled) setPlanCode(ent?.subscription?.planCode || 'free');
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [enterpriseId]);
+  const { subscription } = useEnterpriseSubscription(enterpriseId);
+  const planCode = subscription?.planCode || 'free';
 
   const isFree = planCode === 'free';
 
