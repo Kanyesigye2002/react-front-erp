@@ -203,8 +203,11 @@ export function AccountBillingView() {
   const { t } = useTranslate('common');
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
-  const { enterprise: liveEnterprise, subscription: liveSubscription } =
-    useEnterpriseSubscription(enterpriseId);
+  const {
+    enterprise: liveEnterprise,
+    subscription: liveSubscription,
+    error: subscriptionError,
+  } = useEnterpriseSubscription(enterpriseId);
 
   const confirmCancel = useBoolean();
   const pixOpen = useBoolean();
@@ -232,6 +235,7 @@ export function AccountBillingView() {
   const [successPlanCode, setSuccessPlanCode] = useState<string | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<SubscriptionInvoice | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const subscriptionErrorToastRef = useRef<string | null>(null);
   const preUpgradePlanCodeRef = useRef<string>('free');
   const pixCloseRef = useRef(pixOpen.onFalse);
   const validatingCloseRef = useRef(validating.onFalse);
@@ -373,6 +377,17 @@ export function AccountBillingView() {
       setEnterprise(liveEnterprise);
     }
   }, [liveEnterprise]);
+
+  useEffect(() => {
+    if (!subscriptionError) {
+      subscriptionErrorToastRef.current = null;
+      return;
+    }
+    const key = subscriptionError.message || 'subscription-error';
+    if (subscriptionErrorToastRef.current === key) return;
+    subscriptionErrorToastRef.current = key;
+    toast.error(getFirebaseErrorMessage(subscriptionError, t('billing.loadError')));
+  }, [subscriptionError, t]);
 
   // PIX / delayed card: open success only after webhook promotes plan to the awaited code.
   // Do not open merely because status is already active while the flag exists (e.g. upgrade in progress).
@@ -824,8 +839,7 @@ export function AccountBillingView() {
       <AccountBillingPixDialog
         open={pixOpen.value}
         onClose={() => {
-          // Dismiss without activation: drop awaiting flag so success cannot fire later
-          clearAwaitingActivation();
+          // Keep awaitingActivation after QR dismiss: user may still pay; success modal must show.
           stopPixPoll();
           pixOpen.onFalse();
         }}

@@ -6,6 +6,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 
+import { fDate } from 'src/utils/format-time';
+
 import { Iconify } from 'src/components/iconify';
 
 // ----------------------------------------------------------------------
@@ -40,7 +42,8 @@ export function AccountBillingSuccessDialog({
           <Typography variant="h6">{planName}</Typography>
           {(periodStart || periodEnd) && (
             <Typography variant="body2" color="text.secondary">
-              {periodLabel}: {periodStart || '—'} → {periodEnd || '—'}
+              {periodLabel}: {periodStart ? fDate(periodStart) : '—'} →{' '}
+              {periodEnd ? fDate(periodEnd) : '—'}
             </Typography>
           )}
         </Stack>

@@ -1,5 +1,6 @@
 import type { StackProps } from '@mui/material/Stack';
 
+import { useRef } from 'react';
 import { m } from 'framer-motion';
 
 import Box from '@mui/material/Box';
@@ -35,13 +36,21 @@ function planLabelColor(code?: string | null): 'success' | 'info' | 'warning' {
   return 'success';
 }
 
+function useStablePlanCode(planCode?: string | null) {
+  const lastPlanCodeRef = useRef<string | null>(null);
+  if (planCode) {
+    lastPlanCodeRef.current = planCode;
+  }
+  return lastPlanCodeRef.current || planCode || 'free';
+}
+
 // ----------------------------------------------------------------------
 
 export function NavUpgrade({ sx, ...other }: StackProps) {
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
   const { subscription } = useEnterpriseSubscription(enterpriseId);
-  const planCode = subscription?.planCode || 'free';
+  const planCode = useStablePlanCode(subscription?.planCode);
 
   const isFree = planCode === 'free';
   const billingHref = paths.dashboard.account.billing;
@@ -107,7 +116,7 @@ export function UpgradeBlock({ sx, ...other }: StackProps) {
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
   const { subscription } = useEnterpriseSubscription(enterpriseId);
-  const planCode = subscription?.planCode || 'free';
+  const planCode = useStablePlanCode(subscription?.planCode);
 
   const isFree = planCode === 'free';
 

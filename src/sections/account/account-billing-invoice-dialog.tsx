@@ -79,10 +79,10 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
     try {
       await navigator.clipboard.writeText(id);
       setCopied(true);
-      toast.success(tt('billing.invoiceCopied', 'ID copiado'));
+      toast.success(tt('billing.copied', 'ID copiado'));
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error(tt('billing.invoiceCopyError', 'Não foi possível copiar'));
+      toast.error(tt('billing.copyError', 'Não foi possível copiar'));
     }
   }, [invoice?.asaasPaymentId, invoice?.id, tt]);
 
@@ -97,23 +97,23 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{tt('billing.invoiceTitle', 'Detalhe da fatura')}</DialogTitle>
+      <DialogTitle>{tt('billing.invoiceDetails', 'Detalhes da fatura')}</DialogTitle>
 
       <DialogContent>
         <Stack spacing={0.5} sx={{ pt: 0.5 }}>
-          <InvoiceRow label={tt('billing.invoiceValue', 'Valor')}>
+          <InvoiceRow label={tt('billing.value', 'Valor')}>
             <Typography variant="subtitle2">{fCurrency(invoice.value)}</Typography>
           </InvoiceRow>
 
-          <InvoiceRow label={tt('billing.invoiceStatus', 'Status')}>
+          <InvoiceRow label={tt('billing.status', 'Status')}>
             <Typography variant="body2">{invoice.status || '—'}</Typography>
           </InvoiceRow>
 
-          <InvoiceRow label={tt('billing.invoiceBillingType', 'Forma')}>
+          <InvoiceRow label={tt('billing.billingType', 'Forma')}>
             <Typography variant="body2">{invoice.billingType || '—'}</Typography>
           </InvoiceRow>
 
-          <InvoiceRow label={tt('billing.invoiceDueDate', 'Vencimento')}>
+          <InvoiceRow label={tt('billing.dueDate', 'Vencimento')}>
             <Typography variant="body2">
               {invoice.dueDate ? fDate(invoice.dueDate) : '—'}
             </Typography>
@@ -127,7 +127,7 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
 
           <Divider sx={{ borderStyle: 'dashed', my: 1 }} />
 
-          <InvoiceRow label={tt('billing.invoicePaymentId', 'ID Asaas')}>
+          <InvoiceRow label={tt('billing.paymentId', 'ID Asaas')}>
             <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end">
               <Typography
                 variant="caption"
@@ -135,7 +135,11 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
               >
                 {paymentId}
               </Typography>
-              <IconButton size="small" onClick={handleCopyId} aria-label="copy">
+              <IconButton
+                size="small"
+                onClick={handleCopyId}
+                aria-label={tt('billing.invoiceCopyId', 'Copiar ID')}
+              >
                 <Iconify
                   width={16}
                   icon={copied ? 'eva:checkmark-fill' : 'solar:copy-bold'}
@@ -150,7 +154,7 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
             </Typography>
           </InvoiceRow>
 
-          <InvoiceRow label={tt('billing.invoicePeriod', 'Período')}>
+          <InvoiceRow label={tt('billing.invoicePeriod', 'Período cobrado')}>
             <Typography variant="body2">
               {periodStart || periodEnd
                 ? `${periodStart ? fDate(periodStart) : '—'} → ${periodEnd ? fDate(periodEnd) : '—'}`
@@ -162,7 +166,7 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
             <Typography variant="caption" color="text.secondary" sx={{ pt: 0.5 }}>
               {tt(
                 'billing.invoiceLegacyPlanNote',
-                'Plano/período estimados a partir da assinatura atual (fatura antiga sem esses campos).'
+                'Plano atual (histórico não gravado nesta fatura)'
               )}
             </Typography>
           )}
@@ -179,7 +183,7 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
                 rel="noopener"
                 startIcon={<Iconify icon="eva:external-link-fill" />}
               >
-                {tt('billing.invoiceOpenPdf', 'Abrir PDF / boleto')}
+                {tt('billing.invoiceOpenPdf', 'Abrir PDF')}
               </Button>
             </>
           )}
@@ -188,7 +192,7 @@ export function AccountBillingInvoiceDialog({ open, invoice, onClose, fallback }
 
       <DialogActions>
         <Button variant="contained" onClick={onClose}>
-          {tt('billing.invoiceClose', 'Fechar')}
+          {tt('billing.close', 'Fechar')}
         </Button>
       </DialogActions>
     </Dialog>
