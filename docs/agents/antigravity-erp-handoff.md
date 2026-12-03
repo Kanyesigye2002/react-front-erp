@@ -165,18 +165,18 @@ Menu: seções com `subheader` (Overview / Management / Financeiro / Administra�
 
 ## Validar
 
-1. Sign out/in  
-2. Listas products/suppliers/enterprises sem tela branca  
-3. Create → aparece na lista; deactivate → filtro Inativo  
+1. Sign out/in
+2. Listas products/suppliers/enterprises sem tela branca
+3. Create → aparece na lista; deactivate → filtro Inativo
 4. `yarn tsc --noEmit`
 
 ## Anti-padrões
 
-- Secrets / adminsdk no git  
-- ERP apontando para `/dashboard/product`  
-- `role: 'admin'` inventado no client  
-- FormTable em tela nova  
-- Auth0/Amplify/Supabase  
+- Secrets / adminsdk no git
+- ERP apontando para `/dashboard/product`
+- `role: 'admin'` inventado no client
+- FormTable em tela nova
+- Auth0/Amplify/Supabase
 
 ## Arquivos-chave
 
