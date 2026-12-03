@@ -308,10 +308,10 @@ export function OverviewProductionView() {
 
           <Grid xs={12} sm={6} md={3}>
             <ErpKpiCard
-              title="Matéria-Prima Consumida"
+              title="Matéria-Prima"
               value={`${fNumber(prod.rawQtyUsed)} ${prod.primaryRawUnit}`}
               percent={rawGrowth}
-              subtitle={`${prod.ordersCount} ordem(ns) de beneficiamento`}
+              subtitle={`${prod.ordersCount} ordem(ns) · Perda ${waste === null ? '—' : fPercent(waste * 100)}${wasteAlert ? ' (alerta)' : ''}`}
               chartType="bar"
               chart={{
                 colors: [theme.palette.warning.light, theme.palette.warning.main],
@@ -347,28 +347,6 @@ export function OverviewProductionView() {
                 series: costSeries,
               }}
             />
-          </Grid>
-
-          <Grid xs={12} sm={6} md={3}>
-            <Card sx={{ p: 3, height: 1 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Perda / Desperdício
-                </Typography>
-                {wasteAlert && (
-                  <Label variant="soft" color="error">
-                    Alerta
-                  </Label>
-                )}
-              </Stack>
-              <Typography variant="h4" sx={{ mt: 1 }}>
-                {waste === null ? '—' : fPercent(waste * 100)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Insumo: {fNumber(prod.rawQtyUsed)} {prod.primaryRawUnit} • Saída:{' '}
-                {fNumber(prod.totalOutputQty)} {prod.primaryOutputUnit}
-              </Typography>
-            </Card>
           </Grid>
 
           {/* Faixa 2: Produção Diária + Mix de Produtos Acabados */}

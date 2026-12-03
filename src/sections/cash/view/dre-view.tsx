@@ -12,6 +12,7 @@ import Table from '@mui/material/Table';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import TableRow from '@mui/material/TableRow';
+import { useTheme } from '@mui/material/styles';
 import Grid from '@mui/material/Unstable_Grid2';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -34,6 +35,8 @@ import { listCashSessions } from 'src/api/firestore/cash-sessions';
 import { Label } from 'src/components/label';
 import { toast } from 'src/components/snackbar';
 import { Iconify } from 'src/components/iconify';
+import { Scrollbar } from 'src/components/scrollbar';
+import { ErpTableAnalytic } from 'src/components/erp-table';
 import { CustomBreadcrumbs } from 'src/components/custom-breadcrumbs';
 import { useDateRangePicker } from 'src/components/custom-date-range-picker';
 import {
@@ -64,6 +67,7 @@ import {
 
 export function DreView() {
   const { t } = useTranslate('common');
+  const theme = useTheme();
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
 
@@ -207,79 +211,69 @@ export function DreView() {
         title={t('periodFilter.title', { defaultValue: 'Filtro de período' })}
       />
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid xs={12} md={4}>
-          <Card sx={{ p: 3 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              {t('overviewKpi.kpiNetRevenue', { defaultValue: 'Receita líquida' })}
-            </Typography>
-            <Typography variant="h4">{fCurrency(dre.netRevenue)}</Typography>
-          </Card>
-        </Grid>
-        <Grid xs={12} md={4}>
-          <Card sx={{ p: 3 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              {t('dre.operatingExpenses', { defaultValue: 'Despesas operacionais' })}
-            </Typography>
-            <Typography variant="h4">{fCurrency(dre.operatingExpenses)}</Typography>
-          </Card>
-        </Grid>
-        <Grid xs={12} md={4}>
-          <Card sx={{ p: 3 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              {t('dre.netProfit', { defaultValue: 'Lucro líquido' })}
-            </Typography>
-            <Typography
-              variant="h4"
-              color={dre.netProfit >= 0 ? 'success.main' : 'error.main'}
-            >
-              {fCurrency(dre.netProfit)}
-            </Typography>
-          </Card>
-        </Grid>
-        <Grid xs={12} md={4}>
-          <Card sx={{ p: 3 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              {t('kpi.cashMismatch', { defaultValue: 'Descasamento (competência − caixa)' })}
-            </Typography>
-            <Typography
-              variant="h4"
-              color={mismatch === 0 ? 'text.primary' : mismatch > 0 ? 'warning.main' : 'error.main'}
-            >
-              {fCurrency(mismatch)}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {t('cashLedger.net', { defaultValue: 'Saldo do período' })}: {fCurrency(ledger.summary.net)}
-            </Typography>
-          </Card>
-        </Grid>
-        <Grid xs={12} md={4}>
-          <Card sx={{ p: 3 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              {t('kpi.breakEven', { defaultValue: 'Ponto de equilíbrio' })}
-            </Typography>
-            <Typography variant="h4">
-              {breakEven === null ? '—' : fCurrency(breakEven)}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              Fixos no período: {fCurrency(fixedOperatingCost)}
-            </Typography>
-          </Card>
-        </Grid>
-        <Grid xs={12} md={4}>
-          <Card sx={{ p: 3 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              {t('kpi.laborCostPercent', { defaultValue: 'Peso da folha' })}
-            </Typography>
-            <Typography variant="h4">
-              {laborPercent === null ? '—' : fPercent(laborPercent)}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {fCurrency(payrollAmount)}
-            </Typography>
-          </Card>
-        </Grid>
-      </Grid>
+      <Card sx={{ mb: 3 }}>
+        <Scrollbar sx={{ minHeight: 108 }}>
+          <Stack
+            direction="row"
+            divider={<Divider orientation="vertical" flexItem sx={{ borderStyle: 'dashed' }} />}
+            sx={{ py: 2.5 }}
+          >
+            <ErpTableAnalytic
+              title={t('overviewKpi.kpiNetRevenue', { defaultValue: 'Receita líquida' })}
+              primaryValue={fCurrency(dre.netRevenue)}
+              secondaryValue={`${t('dre.operatingExpenses', { defaultValue: 'Despesas' })}: ${fCurrency(dre.operatingExpenses)}`}
+              percent={100}
+              icon="solar:graph-up-bold-duotone"
+              color={theme.vars.palette.primary.main}
+            />
+
+            <ErpTableAnalytic
+              title={t('dre.netProfit', { defaultValue: 'Lucro líquido' })}
+              primaryValue={fCurrency(dre.netProfit)}
+              secondaryValue={`${dre.salesCount} vendas · ${periodLabel}`}
+              percent={
+                dre.netRevenue > 0
+                  ? Math.min(100, Math.round((Math.abs(dre.netProfit) / dre.netRevenue) * 100))
+                  : 0
+              }
+              icon="solar:wad-of-money-bold-duotone"
+              color={
+                dre.netProfit >= 0
+                  ? theme.vars.palette.success.main
+                  : theme.vars.palette.error.main
+              }
+            />
+
+            <ErpTableAnalytic
+              title={t('kpi.cashMismatch', { defaultValue: 'Descasamento' })}
+              primaryValue={fCurrency(mismatch)}
+              secondaryValue={`${t('cashLedger.net', { defaultValue: 'Saldo do período' })}: ${fCurrency(ledger.summary.net)}`}
+              percent={100}
+              icon="solar:chart-square-bold-duotone"
+              color={
+                mismatch === 0
+                  ? theme.vars.palette.text.secondary
+                  : mismatch > 0
+                    ? theme.vars.palette.warning.main
+                    : theme.vars.palette.error.main
+              }
+            />
+
+            <ErpTableAnalytic
+              title={t('kpi.breakEven', { defaultValue: 'Ponto de equilíbrio' })}
+              primaryValue={breakEven === null ? '—' : fCurrency(breakEven)}
+              secondaryValue={`${t('kpi.laborCostPercent', { defaultValue: 'Folha' })}: ${laborPercent === null ? '—' : fPercent(laborPercent)} · ${fCurrency(payrollAmount)}`}
+              percent={
+                breakEven && dre.netRevenue > 0
+                  ? Math.min(100, Math.round((dre.netRevenue / breakEven) * 100))
+                  : 0
+              }
+              icon="solar:flag-bold-duotone"
+              color={theme.vars.palette.info.main}
+            />
+          </Stack>
+        </Scrollbar>
+      </Card>
 
       <Grid container spacing={3}>
         <Grid xs={12} md={8}>
@@ -288,7 +282,7 @@ export function DreView() {
               title="Demonstrativo de Resultado"
               subheader={`${t('dre.accrualSubtitle', {
                 defaultValue: 'Regime de competência (vendas PDV + contas a pagar)',
-              })} • ${dre.salesCount} vendas (${periodLabel})`}
+              })} • ${dre.salesCount} vendas (${periodLabel}) · Fixos: ${fCurrency(fixedOperatingCost)}`}
               sx={{ mb: 3 }}
             />
             <Divider />

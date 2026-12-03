@@ -357,7 +357,7 @@ export function ProcessingListView() {
                 />
 
                 <ErpTableAnalytic
-                  title="Matéria-prima Consumida"
+                  title="Matéria-prima"
                   primaryValue={`${fNumber(totalRawInput)} kg`}
                   secondaryValue="Insumos Processados"
                   percent={
