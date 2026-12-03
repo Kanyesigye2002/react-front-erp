@@ -1130,6 +1130,9 @@ exports.startSubscription = onCall(async (request) => {
         }
         if (asaasPaymentId) {
           const invRef = entRef.collection('subscriptionInvoices').doc(asaasPaymentId);
+          const cardPeriodEnd = asaasSub.nextDueDate
+            ? `${asaasSub.nextDueDate}T23:59:59.000Z`
+            : addMonthsIso(now, 1);
           const cardInvPayload = {
             asaasPaymentId,
             status: paymentStatus || 'PENDING',
@@ -1138,6 +1141,10 @@ exports.startSubscription = onCall(async (request) => {
             paidAt: cardPaymentConfirmed ? now : null,
             invoiceUrl: paymentUrl,
             billingType: 'CREDIT_CARD',
+            planCode: plan.code || null,
+            planId: plan.id || null,
+            periodStart: now,
+            periodEnd: cardPeriodEnd,
             createdAt: now,
             updatedAt: now,
           };
@@ -1256,6 +1263,10 @@ exports.startSubscription = onCall(async (request) => {
         paidAt: null,
         invoiceUrl: paymentUrl,
         billingType: 'PIX',
+        planCode: plan.code || null,
+        planId: plan.id || null,
+        periodStart: null,
+        periodEnd: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -1413,6 +1424,11 @@ exports.asaasWebhook = onRequest(async (req, res) => {
   const invRef = entRef.collection('subscriptionInvoices').doc(asaasPaymentId);
   const existingInv = await invRef.get();
   const now = nowIso();
+  const entSub = q.docs[0].data()?.subscription || {};
+  const enrichPlanCode = entSub.pendingPlanCode || entSub.planCode || null;
+  const enrichPlanId = entSub.pendingPlanId || entSub.planId || null;
+  const enrichPeriodStart = entSub.currentPeriodStart || null;
+  const enrichPeriodEnd = entSub.currentPeriodEnd || null;
   const invPayload = {
     asaasPaymentId,
     status: String(payment.status || ''),
@@ -1421,6 +1437,10 @@ exports.asaasWebhook = onRequest(async (req, res) => {
     paidAt: payment.paymentDate ? String(payment.paymentDate) : null,
     invoiceUrl: payment.invoiceUrl || payment.bankSlipUrl || null,
     billingType: String(payment.billingType || ''),
+    planCode: enrichPlanCode,
+    planId: enrichPlanId,
+    periodStart: enrichPeriodStart,
+    periodEnd: enrichPeriodEnd,
     updatedAt: now,
     ...(existingInv.exists ? {} : { createdAt: now }),
   };
@@ -1428,7 +1448,6 @@ exports.asaasWebhook = onRequest(async (req, res) => {
 
   // Sincroniza fatura da assinatura no Contas a Pagar da empresa
   try {
-    const entSub = q.docs[0].data()?.subscription || {};
     const targetPlanId = entSub.pendingPlanId || entSub.planId;
     let planName = entSub.pendingPlanCode || entSub.planCode || 'Assinatura';
     const planCode = entSub.pendingPlanCode || entSub.planCode || '';
@@ -1454,7 +1473,7 @@ exports.asaasWebhook = onRequest(async (req, res) => {
 
   const status = mapAsaasPaymentEventToStatus(event);
   if (status) {
-    const curSub = q.docs[0].data()?.subscription || {};
+    const curSub = entSub;
     const patch = {
       'subscription.status': status,
       'subscription.updatedAt': now,
@@ -1481,6 +1500,28 @@ exports.asaasWebhook = onRequest(async (req, res) => {
       if (!cur) patch['subscription.pastDueSince'] = now;
     }
     await entRef.update(patch);
+
+    // Option (b): after active patch, merge plan/period onto invoice (PIX period set after first write)
+    if (status === 'active') {
+      const mergePlanCode =
+        patch['subscription.planCode'] || curSub.pendingPlanCode || curSub.planCode || null;
+      const mergePlanId =
+        patch['subscription.planId'] || curSub.pendingPlanId || curSub.planId || null;
+      const mergePeriodStart =
+        patch['subscription.currentPeriodStart'] || curSub.currentPeriodStart || null;
+      const mergePeriodEnd =
+        patch['subscription.currentPeriodEnd'] || curSub.currentPeriodEnd || null;
+      await invRef.set(
+        {
+          planCode: mergePlanCode,
+          planId: mergePlanId,
+          periodStart: mergePeriodStart,
+          periodEnd: mergePeriodEnd,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+    }
   }
 
   if (event === 'PAYMENT_DELETED' || event === 'SUBSCRIPTION_DELETED') {

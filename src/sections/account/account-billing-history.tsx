@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import Tooltip from '@mui/material/Tooltip';
+import ButtonBase from '@mui/material/ButtonBase';
 import CardHeader from '@mui/material/CardHeader';
 import Typography from '@mui/material/Typography';
 import ListItemText from '@mui/material/ListItemText';
@@ -24,6 +25,7 @@ import { Iconify } from 'src/components/iconify';
 
 type Props = {
   invoices: SubscriptionInvoice[];
+  onSelectInvoice?: (invoice: SubscriptionInvoice) => void;
 };
 
 function formatShortInvoiceId(rawId: string): string {
@@ -32,7 +34,7 @@ function formatShortInvoiceId(rawId: string): string {
   return `${clean.slice(0, 6)}…${clean.slice(-4)}`;
 }
 
-export function AccountBillingHistory({ invoices }: Props) {
+export function AccountBillingHistory({ invoices, onSelectInvoice }: Props) {
   const { t } = useTranslate('common');
   const showMore = useBoolean();
 
@@ -46,13 +48,22 @@ export function AccountBillingHistory({ invoices }: Props) {
           const shortId = formatShortInvoiceId(fullId);
 
           return (
-            <Box
+            <ButtonBase
               key={invoice.id}
+              focusRipple
+              onClick={() => onSelectInvoice?.(invoice)}
               sx={{
                 gap: 1,
                 minWidth: 0,
+                width: 1,
                 display: 'flex',
                 alignItems: 'center',
+                borderRadius: 1,
+                textAlign: 'left',
+                px: 0.5,
+                py: 0.25,
+                mx: -0.5,
+                '&:hover': { bgcolor: 'action.hover' },
               }}
             >
               <ListItemText
@@ -113,6 +124,7 @@ export function AccountBillingHistory({ invoices }: Props) {
                   href={invoice.invoiceUrl}
                   target="_blank"
                   rel="noopener"
+                  onClick={(event) => event.stopPropagation()}
                   sx={{ flexShrink: 0, ml: 0.5 }}
                 >
                   PDF
@@ -126,7 +138,7 @@ export function AccountBillingHistory({ invoices }: Props) {
                   —
                 </Typography>
               )}
-            </Box>
+            </ButtonBase>
           );
         })}
 

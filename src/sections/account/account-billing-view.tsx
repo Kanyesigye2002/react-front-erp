@@ -43,6 +43,7 @@ import { AccountBillingHistory } from './account-billing-history';
 import { AccountBillingSkeleton } from './account-billing-skeleton';
 import { AccountBillingPixDialog } from './account-billing-pix-dialog';
 import { AccountBillingSuccessDialog } from './account-billing-success-dialog';
+import { AccountBillingInvoiceDialog } from './account-billing-invoice-dialog';
 import { AccountBillingCardListDialog } from './account-billing-card-list-dialog';
 import { AccountBillingValidatingDialog } from './account-billing-validating-dialog';
 import {
@@ -225,6 +226,7 @@ export function AccountBillingView() {
   const [waitingPix, setWaitingPix] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [successPlanCode, setSuccessPlanCode] = useState<string | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<SubscriptionInvoice | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const preUpgradePlanCodeRef = useRef<string>('free');
   const pixCloseRef = useRef(pixOpen.onFalse);
@@ -728,9 +730,20 @@ export function AccountBillingView() {
         </Grid>
 
         <Grid xs={12} md={4}>
-          <AccountBillingHistory invoices={invoices} />
+          <AccountBillingHistory invoices={invoices} onSelectInvoice={setSelectedInvoice} />
         </Grid>
       </Grid>
+
+      <AccountBillingInvoiceDialog
+        open={Boolean(selectedInvoice)}
+        invoice={selectedInvoice}
+        onClose={() => setSelectedInvoice(null)}
+        fallback={{
+          planCode: liveSubscription?.planCode ?? sub?.planCode,
+          periodStart: liveSubscription?.currentPeriodStart ?? sub?.currentPeriodStart,
+          periodEnd: liveSubscription?.currentPeriodEnd ?? sub?.currentPeriodEnd,
+        }}
+      />
 
       <AccountBillingCardListDialog
         open={paymentModalOpen.value}
