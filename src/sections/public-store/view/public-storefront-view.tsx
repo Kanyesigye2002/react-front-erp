@@ -31,7 +31,6 @@ import { alpha, useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
-import InputAdornment from '@mui/material/InputAdornment';
 import BottomNavigation from '@mui/material/BottomNavigation';
 import BottomNavigationAction from '@mui/material/BottomNavigationAction';
 
@@ -64,6 +63,7 @@ import { IncrementerButton } from 'src/sections/product/components/incrementer-b
 
 import { usePublicCart } from '../public-cart-context';
 import { StorefrontSkeleton } from '../public-store-skeletons';
+import { PublicStoreSearchBar } from '../public-store-search-bar';
 import { PublicTableOrderDialog } from '../public-table-order-dialog';
 import { PublicTableTrackerDrawer } from '../public-table-tracker-drawer';
 import { PublicCustomerAccountDrawer } from '../public-customer-account-drawer';
@@ -1024,77 +1024,16 @@ export function PublicStorefrontView() {
             borderBottom: (theme) => `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)}`,
           }}
         >
-          {/* Linha principal fixa 50% / 50%: Dropdown de Categorias à esquerda + Busca no cardápio à direita */}
-          <Box
-            display="grid"
-            gridTemplateColumns="repeat(2, minmax(0, 1fr))"
-            gap={1.25}
-            alignItems="center"
-          >
-            <Button
-              fullWidth
-              variant="outlined"
-              color="inherit"
-              onClick={categoryMenuPopover.onOpen}
-              endIcon={
-                <Iconify
-                  icon={
-                    categoryMenuPopover.open
-                      ? 'eva:arrow-ios-upward-fill'
-                      : 'eva:arrow-ios-downward-fill'
-                  }
-                  width={18}
-                  sx={{ color: 'primary.main', flexShrink: 0 }}
-                />
-              }
-              sx={{
-                height: 44,
-                px: { xs: 1.5, sm: 2 },
-                justifyContent: 'space-between',
-                minWidth: 0,
-                bgcolor: 'background.paper',
-                borderRadius: 1.5,
-                fontWeight: 700,
-                color: 'text.primary',
-                borderColor: (theme) => varAlpha(theme.vars.palette.grey['500Channel'], 0.24),
-              }}
-            >
-              <Box
-                component="span"
-                sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-              >
-                {activeCategory === 'all' ? allCategories[0] || 'Cardápio' : activeCategory}
-              </Box>
-            </Button>
-
-            <TextField
-              fullWidth
-              size="small"
-              placeholder="Buscar no cardápio..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Iconify icon="eva:search-fill" sx={{ color: 'primary.main' }} />
-                  </InputAdornment>
-                ),
-                endAdornment: searchQuery ? (
-                  <InputAdornment position="end">
-                    <IconButton size="small" onClick={() => setSearchQuery('')}>
-                      <Iconify icon="eva:close-fill" width={16} />
-                    </IconButton>
-                  </InputAdornment>
-                ) : null,
-              }}
-              sx={{
-                minWidth: 0,
-                bgcolor: 'background.paper',
-                borderRadius: 1.5,
-                '& .MuiOutlinedInput-root': { height: 44, borderRadius: 1.5 },
-              }}
-            />
-          </Box>
+          {/* Linha principal: Dropdown de Categorias + Busca animada no mobile / 50-50 no PC */}
+          <PublicStoreSearchBar
+            isMobile={isMobile}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            activeCategory={activeCategory}
+            allCategories={allCategories}
+            categoryMenuOpen={categoryMenuPopover.open}
+            onOpenCategoryMenu={categoryMenuPopover.onOpen}
+          />
 
           {/* Dropdown Menu de Categorias (marmita-dropdown-menu estilo iFood) */}
           <CustomPopover
