@@ -38,6 +38,7 @@ import { Iconify } from 'src/components/iconify';
 import { Form, Field } from 'src/components/hook-form';
 
 import { normalizeStoreSlug } from 'src/sections/online-store/online-store-domain';
+import { getBannerDesktopAspectRatio } from 'src/sections/public-store/public-store-helpers';
 import { createDefaultDeliveryAreaConfig } from 'src/sections/online-store/delivery-area-domain';
 
 import { useAuthContext } from 'src/auth/hooks';
@@ -55,6 +56,7 @@ const OnlineStoreSchema = zod.object({
   logoUrl: zod.any().optional(),
   bannerUrl: zod.any().optional(),
   bannerFit: zod.enum(['cover', 'contain']).default('cover'),
+  bannerDesktopHeight: zod.enum(['compact', 'medium', 'fullscreen']).default('medium'),
   bannerPositionX: zod.coerce.number().min(0).max(100).default(50),
   bannerPositionY: zod.coerce.number().min(0).max(100).default(50),
   logoFit: zod.enum(['cover', 'contain']).default('cover'),
@@ -110,6 +112,10 @@ function mapEnterpriseToForm(enterprise: Enterprise | null): OnlineStoreSchemaTy
     logoUrl: store?.logoUrl || null,
     bannerUrl: store?.bannerUrl || null,
     bannerFit: store?.bannerFit === 'contain' ? 'contain' : 'cover',
+    bannerDesktopHeight:
+      store?.bannerDesktopHeight === 'compact' || store?.bannerDesktopHeight === 'fullscreen'
+        ? store.bannerDesktopHeight
+        : 'medium',
     bannerPositionX: typeof store?.bannerPositionX === 'number' ? store.bannerPositionX : 50,
     bannerPositionY: typeof store?.bannerPositionY === 'number' ? store.bannerPositionY : 50,
     logoFit: store?.logoFit === 'contain' ? 'contain' : 'cover',
@@ -212,6 +218,7 @@ export function AccountOnlineStoreForm() {
   const bannerValue = watch('bannerUrl');
   const logoValue = watch('logoUrl');
   const bannerFit = watch('bannerFit');
+  const bannerDesktopHeight = watch('bannerDesktopHeight');
   const bannerPositionX = watch('bannerPositionX');
   const bannerPositionY = watch('bannerPositionY');
   const logoFit = watch('logoFit');
@@ -280,6 +287,7 @@ export function AccountOnlineStoreForm() {
         logoUrl: resolvedLogoUrl,
         bannerUrl: resolvedBannerUrl,
         bannerFit: data.bannerFit,
+        bannerDesktopHeight: data.bannerDesktopHeight,
         bannerPositionX: data.bannerPositionX,
         bannerPositionY: data.bannerPositionY,
         logoFit: data.logoFit,
@@ -491,6 +499,26 @@ export function AccountOnlineStoreForm() {
                       </Button>
                     </Stack>
 
+                    <Stack spacing={0.75}>
+                      <Typography variant="caption" color="text.secondary">
+                        Altura do banner no PC
+                      </Typography>
+                      <ToggleButtonGroup
+                        exclusive
+                        size="small"
+                        fullWidth
+                        disabled={!canEdit}
+                        value={bannerDesktopHeight}
+                        onChange={(_e, val) => {
+                          if (val) setValue('bannerDesktopHeight', val, { shouldDirty: true });
+                        }}
+                      >
+                        <ToggleButton value="compact">Compacto</ToggleButton>
+                        <ToggleButton value="medium">Médio (Padrão)</ToggleButton>
+                        <ToggleButton value="fullscreen">Tela cheia</ToggleButton>
+                      </ToggleButtonGroup>
+                    </Stack>
+
                     <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
                       {/* Foco Horizontal (principalmente visível no Celular) */}
                       <Box sx={{ flex: 1 }}>
@@ -642,7 +670,6 @@ export function AccountOnlineStoreForm() {
                     const storeTitle = enterprise?.tradeName || enterprise?.name || 'Sua Loja';
                     const renderStorefrontHeaderCard = (mode: 'mobile' | 'desktop') => {
                       const isMobilePreview = mode === 'mobile';
-                      const bannerHeight = isMobilePreview ? 190 : 240;
 
                       return (
                         <Card
@@ -709,7 +736,12 @@ export function AccountOnlineStoreForm() {
                                   sx={{
                                     position: 'relative',
                                     width: 1,
-                                    height: bannerHeight,
+                                    ...(isMobilePreview
+                                      ? { height: 190 }
+                                      : {
+                                          aspectRatio:
+                                            getBannerDesktopAspectRatio(bannerDesktopHeight),
+                                        }),
                                     overflow: 'hidden',
                                   }}
                                 >
@@ -718,6 +750,8 @@ export function AccountOnlineStoreForm() {
                                     src={bannerPreview}
                                     alt="Prévia do banner"
                                     sx={{
+                                      inset: 0,
+                                      position: 'absolute',
                                       width: 1,
                                       height: 1,
                                       display: 'block',

@@ -73,6 +73,7 @@ export type OnlineStoreConfig = {
   logoUrl?: string;
   bannerUrl?: string;
   bannerFit?: 'cover' | 'contain';
+  bannerDesktopHeight?: 'compact' | 'medium' | 'fullscreen';
   bannerPositionX?: number;
   bannerPositionY?: number;
   logoFit?: 'cover' | 'contain';
@@ -263,6 +264,10 @@ function mapOnlineStore(raw: unknown): OnlineStoreConfig | undefined {
     logoUrl: optStr(data.logoUrl),
     bannerUrl: optStr(data.bannerUrl),
     bannerFit: data.bannerFit === 'contain' ? 'contain' : 'cover',
+    bannerDesktopHeight:
+      data.bannerDesktopHeight === 'compact' || data.bannerDesktopHeight === 'fullscreen'
+        ? data.bannerDesktopHeight
+        : 'medium',
     bannerPositionX: typeof data.bannerPositionX === 'number' ? data.bannerPositionX : 50,
     bannerPositionY: typeof data.bannerPositionY === 'number' ? data.bannerPositionY : 50,
     logoFit: data.logoFit === 'contain' ? 'contain' : 'cover',

@@ -77,6 +77,7 @@ import {
   getStoreOpenStatus,
   PAYMENT_METHOD_CONFIG,
   PUBLIC_STORE_MAX_WIDTH,
+  getBannerDesktopAspectRatio,
 } from '../public-store-helpers';
 
 // ----------------------------------------------------------------------
@@ -724,7 +725,11 @@ export function PublicStorefrontView() {
                   sx={{
                     position: 'relative',
                     width: 1,
-                    height: { xs: 190, sm: 240 },
+                    height: { xs: 190, sm: 'auto' },
+                    aspectRatio: {
+                      xs: 'auto',
+                      sm: getBannerDesktopAspectRatio(store.bannerDesktopHeight),
+                    },
                     overflow: 'hidden',
                   }}
                 >
@@ -733,6 +738,8 @@ export function PublicStorefrontView() {
                     src={store.bannerUrl}
                     alt={store.storeName}
                     sx={{
+                      inset: 0,
+                      position: 'absolute',
                       width: 1,
                       height: 1,
                       display: 'block',

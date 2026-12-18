@@ -445,6 +445,10 @@ exports.getPublicStorefront = onCall(async (request) => {
     logoUrl: store.logoUrl != null ? String(store.logoUrl) : (ctx.enterprise.logoUrl || undefined),
     bannerUrl: store.bannerUrl != null ? String(store.bannerUrl) : undefined,
     bannerFit: store.bannerFit === 'contain' ? 'contain' : 'cover',
+    bannerDesktopHeight:
+      store.bannerDesktopHeight === 'compact' || store.bannerDesktopHeight === 'fullscreen'
+        ? store.bannerDesktopHeight
+        : 'medium',
     bannerPositionX:
       typeof store.bannerPositionX === 'number' ? Number(store.bannerPositionX) : 50,
     bannerPositionY:
@@ -859,6 +863,11 @@ exports.upsertOnlineStoreConfig = onCall(LOW_CPU_CALLABLE_OPTS, async (request) 
     logoUrl: onlineStore.logoUrl != null ? String(onlineStore.logoUrl) : null,
     bannerUrl: onlineStore.bannerUrl != null ? String(onlineStore.bannerUrl) : null,
     bannerFit: onlineStore.bannerFit === 'contain' ? 'contain' : 'cover',
+    bannerDesktopHeight:
+      onlineStore.bannerDesktopHeight === 'compact' ||
+      onlineStore.bannerDesktopHeight === 'fullscreen'
+        ? onlineStore.bannerDesktopHeight
+        : 'medium',
     bannerPositionX:
       typeof onlineStore.bannerPositionX === 'number'
         ? Math.min(100, Math.max(0, Math.round(onlineStore.bannerPositionX)))
