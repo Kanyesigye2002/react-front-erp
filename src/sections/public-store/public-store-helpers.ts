@@ -57,11 +57,5 @@ export function getStoreOpenStatus(store: PublicStorefront | null): {
   if (!store || !store.isOpen) {
     return { isOpen: false, text: 'Fechado no momento' };
   }
-  const today = new Date().getDay();
-  const todayHours = store.openingHours?.find((h) => Number(h.day) === today);
-  if (todayHours && !todayHours.closed && todayHours.close) {
-    const closeFormatted = todayHours.close.replace(':', 'h');
-    return { isOpen: true, text: `Aberto até ${closeFormatted}` };
-  }
   return { isOpen: true, text: 'Aberto agora' };
 }

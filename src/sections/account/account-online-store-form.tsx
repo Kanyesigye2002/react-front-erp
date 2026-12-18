@@ -1073,6 +1073,11 @@ export function AccountOnlineStoreForm() {
                 </Stack>
               </Stack>
               <Typography variant="subtitle2">{t('onlineStore.fields.openingHours')}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1 }}>
+                Os horários abaixo são exibidos apenas como referência informativa no perfil da
+                loja. A disponibilidade para receber pedidos (loja online e QR Code de mesa) segue a
+                regra master &quot;Loja online ativa&quot;.
+              </Typography>
               {DAY_LABELS.map((label, index) => (
                 <Stack
                   key={label}

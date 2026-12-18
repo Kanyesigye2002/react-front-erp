@@ -140,12 +140,6 @@ export function resolveOnlineStoreOpen(input: ResolveOpenInput): {
   if (!input.enabled) {
     return { isOpen: false, closedReason: 'disabled' };
   }
-  if (!isWithinOpeningHours(input.hours, input.now, input.timeZone)) {
-    return { isOpen: false, closedReason: 'outside_hours' };
-  }
-  if (!input.hasOpenCash) {
-    return { isOpen: false, closedReason: 'no_open_cash' };
-  }
   return { isOpen: true };
 }
 

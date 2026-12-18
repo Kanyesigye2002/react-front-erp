@@ -33,27 +33,42 @@ describe('resolveOnlineStoreOpen', () => {
   const base = {
     hasEntitlement: true,
     enabled: true,
-    hours: [{ day: 3, open: '10:00', close: '22:00' }] as const,
+    hours: [{ day: 3 as const, open: '10:00', close: '22:00' }],
     now: new Date('2026-11-18T17:00:00.000Z'),
     hasOpenCash: true,
     timeZone: 'America/Sao_Paulo',
   };
 
-  it('open when all gates pass', () => {
-    expect(resolveOnlineStoreOpen({ ...base, hours: [...base.hours] }).isOpen).toBe(true);
+  it('open when enabled and entitled', () => {
+    expect(resolveOnlineStoreOpen({ ...base, hours: [...base.hours] })).toEqual({ isOpen: true });
   });
 
-  it('closedReason plan', () => {
-    expect(resolveOnlineStoreOpen({ ...base, hours: [...base.hours], hasEntitlement: false })).toEqual({
+  it('stays open outside configured openingHours when enabled (master rule)', () => {
+    const closedHours = [{ day: 3 as const, open: '10:00', close: '12:00', closed: true }];
+    expect(resolveOnlineStoreOpen({ ...base, hours: closedHours })).toEqual({ isOpen: true });
+  });
+
+  it('stays open without open cash session when enabled (master rule)', () => {
+    expect(resolveOnlineStoreOpen({ ...base, hours: [...base.hours], hasOpenCash: false })).toEqual(
+      {
+        isOpen: true,
+      }
+    );
+  });
+
+  it('closedReason plan when missing entitlement', () => {
+    expect(
+      resolveOnlineStoreOpen({ ...base, hours: [...base.hours], hasEntitlement: false })
+    ).toEqual({
       isOpen: false,
       closedReason: 'plan',
     });
   });
 
-  it('closedReason no_open_cash', () => {
-    expect(resolveOnlineStoreOpen({ ...base, hours: [...base.hours], hasOpenCash: false })).toEqual({
+  it('closedReason disabled when enabled is false', () => {
+    expect(resolveOnlineStoreOpen({ ...base, hours: [...base.hours], enabled: false })).toEqual({
       isOpen: false,
-      closedReason: 'no_open_cash',
+      closedReason: 'disabled',
     });
   });
 });
