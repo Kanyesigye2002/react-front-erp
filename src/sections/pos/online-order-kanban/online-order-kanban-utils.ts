@@ -2,33 +2,32 @@ import type { OnlineOrder, OnlineOrderFulfillmentStatus } from 'src/api/firestor
 
 // ----------------------------------------------------------------------
 
-export type KanbanColumnId =
-  | 'pending'
-  | 'preparing'
-  | 'out_for_delivery'
-  | 'delivered';
+export type KanbanColumnId = 'pending' | 'preparing' | 'ready' | 'out_for_delivery';
 
-export type KanbanPeriodFilter = 'today' | '7d' | 'all';
+export type KanbanPeriodFilter = 'today' | 'scheduled';
 
 export type SlaSeverity = 'normal' | 'warning' | 'overdue';
 
 export type KanbanColumnDef = {
   id: KanbanColumnId;
-  color: 'warning' | 'primary' | 'secondary' | 'success';
+  color: 'error' | 'warning' | 'info' | 'success';
   icon: string;
 };
 
 export const KANBAN_COLUMNS: KanbanColumnDef[] = [
-  { id: 'pending', color: 'warning', icon: 'solar:bell-bing-bold-duotone' },
-  { id: 'preparing', color: 'primary', icon: 'solar:fire-bold-duotone' },
-  { id: 'out_for_delivery', color: 'secondary', icon: 'solar:scooter-bold-duotone' },
-  { id: 'delivered', color: 'success', icon: 'solar:verified-check-bold-duotone' },
+  { id: 'pending', color: 'error', icon: 'solar:bell-bing-bold-duotone' },
+  { id: 'preparing', color: 'warning', icon: 'solar:fire-bold-duotone' },
+  { id: 'ready', color: 'info', icon: 'solar:check-circle-bold-duotone' },
+  { id: 'out_for_delivery', color: 'success', icon: 'solar:scooter-bold-duotone' },
 ];
 
 export const KANBAN_COLUMN_IDS: KanbanColumnId[] = KANBAN_COLUMNS.map((c) => c.id);
 
 export type TransitionPlan =
-  | { allowed: false; reason: 'same_column' | 'cannot_revert_to_pending' | 'must_accept_first' | 'inactive_order' }
+  | {
+      allowed: false;
+      reason: 'same_column' | 'cannot_revert_to_pending' | 'must_accept_first' | 'inactive_order';
+    }
   | { allowed: true; action: 'accept' }
   | { allowed: true; action: 'update_status'; target: Exclude<KanbanColumnId, 'pending'> };
 
@@ -39,7 +38,11 @@ export function isKanbanColumnId(value: string): value is KanbanColumnId {
 }
 
 export function getOrderColumnId(order: OnlineOrder): KanbanColumnId | null {
-  if (order.status === 'rejected' || order.status === 'cancelled') {
+  if (
+    order.status === 'rejected' ||
+    order.status === 'cancelled' ||
+    order.fulfillmentStatus === 'delivered'
+  ) {
     return null;
   }
   if (order.status === 'pending') {
@@ -50,7 +53,7 @@ export function getOrderColumnId(order: OnlineOrder): KanbanColumnId | null {
   if (f === 'accepted' || f === 'preparing') {
     return 'preparing';
   }
-  if (f === 'out_for_delivery' || f === 'delivered') {
+  if (f === 'ready' || f === 'out_for_delivery') {
     return f;
   }
   return 'preparing';
@@ -94,12 +97,32 @@ export function resolveKanbanTransition(
   };
 }
 
-export function getNextKanbanColumn(columnId: KanbanColumnId): Exclude<KanbanColumnId, 'pending'> | null {
+export function getNextKanbanColumn(
+  columnId: KanbanColumnId
+): Exclude<KanbanColumnId, 'pending'> | null {
   switch (columnId) {
     case 'pending':
       return 'preparing';
     case 'preparing':
+      return 'ready';
+    case 'ready':
       return 'out_for_delivery';
+    default:
+      return null;
+  }
+}
+
+export function getNextKanbanStatus(
+  order: OnlineOrder,
+  columnId: KanbanColumnId
+): 'preparing' | 'ready' | 'out_for_delivery' | 'delivered' | null {
+  switch (columnId) {
+    case 'pending':
+      return 'preparing';
+    case 'preparing':
+      return 'ready';
+    case 'ready':
+      return order.deliveryType === 'delivery' ? 'out_for_delivery' : 'delivered';
     case 'out_for_delivery':
       return 'delivered';
     default:
@@ -107,26 +130,25 @@ export function getNextKanbanColumn(columnId: KanbanColumnId): Exclude<KanbanCol
   }
 }
 
+export function isScheduledFutureOrder(order: OnlineOrder, now: Date = new Date()): boolean {
+  if (!order.scheduledFor) return false;
+  const scheduledMs = Date.parse(order.scheduledFor);
+  if (Number.isNaN(scheduledMs)) return false;
+  return scheduledMs > now.getTime();
+}
+
 /**
- * Filtra pedidos por período no Kanban.
- * Pedidos ativos (não finalizados/recusados) permanecem sempre visíveis
- * para evitar que pedidos pendentes de ontem fiquem ocultos.
+ * Filtra pedidos ativos por período no Kanban ('today' | 'scheduled').
  */
 export function filterOrdersByKanbanPeriod(
   orders: OnlineOrder[],
   period: KanbanPeriodFilter,
   now: Date = new Date()
 ): OnlineOrder[] {
-  if (period === 'all') return orders;
-
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const cutoffMs = period === 'today' ? startOfToday : startOfToday - 6 * 24 * 60 * 60 * 1000;
-
   return orders.filter((order) => {
-    if (isOrderActive(order)) return true;
-    const createdMs = Date.parse(order.createdAt || '');
-    if (Number.isNaN(createdMs)) return true;
-    return createdMs >= cutoffMs;
+    if (!isOrderActive(order)) return false;
+    const isFutureScheduled = isScheduledFutureOrder(order, now);
+    return period === 'scheduled' ? isFutureScheduled : !isFutureScheduled;
   });
 }
 
@@ -137,8 +159,8 @@ export function groupOrdersByColumn(
   const grouped: Record<KanbanColumnId, OnlineOrder[]> = {
     pending: [],
     preparing: [],
+    ready: [],
     out_for_delivery: [],
-    delivered: [],
   };
 
   orders.forEach((order) => {
@@ -157,15 +179,10 @@ export function groupOrdersByColumn(
     }
   });
 
-  // Em etapas ativas, prioriza FIFO (mais antigos no topo para não atrasar);
-  // em Finalizados, mais recentes no topo.
-  const ascCols: KanbanColumnId[] = ['pending', 'preparing', 'out_for_delivery'];
-  ascCols.forEach((col) => {
+  // Todas as colunas ativas priorizam FIFO (mais antigos no topo para não atrasar).
+  KANBAN_COLUMN_IDS.forEach((col) => {
     grouped[col].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   });
-  grouped.delivered.sort((a, b) =>
-    String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))
-  );
 
   return grouped;
 }
@@ -227,6 +244,7 @@ export type OrderJourneyStepKey =
   | 'created'
   | 'accepted'
   | 'preparing'
+  | 'ready'
   | 'dispatched'
   | 'delivered'
   | 'rejected';
@@ -243,6 +261,7 @@ export function buildOrderJourney(order: OnlineOrder): OrderJourneyEntry[] {
     { key: 'created', timestamp: order.createdAt },
     { key: 'accepted', timestamp: order.acceptedAt },
     { key: 'preparing', timestamp: order.preparingAt },
+    { key: 'ready', timestamp: order.readyAt },
     { key: 'dispatched', timestamp: order.dispatchedAt },
   ];
 
