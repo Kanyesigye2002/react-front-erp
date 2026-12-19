@@ -1201,5 +1201,28 @@
       "print": "Print",
       "cutLine": "Thermal cut — Kitchen Copy"
     }
+  },
+  "whatsappAttendance": {
+    "autoReply": {
+      "title": "Auto-Reply (Online Menu)",
+      "subheader": "Automatically reply with your online menu link when a customer messages your store on WhatsApp.",
+      "enableLabel": "Enable online menu auto-reply",
+      "enableHint": "Zero AI cost. If the AI Assistant below is enabled, AI handles conversations and uses this text as fallback.",
+      "cooldownLabel": "Minimum interval per customer",
+      "onlyWhenClosed": "Only send when store is closed",
+      "messageLabel": "Welcome message",
+      "enableWebhookBtn": "Enable automatic webhook",
+      "webhookHint": "Point your Evolution instance webhook to the official attendance endpoint (MESSAGES_UPSERT) to reply automatically.",
+      "resetTemplate": "Restore default message",
+      "save": "Save auto-reply"
+    },
+    "ai": {
+      "title": "Store AI Assistant (WhatsApp)",
+      "subheader": "Configure the default AI personality and rules to recommend real menu items, answer questions, and guide customers to order online.",
+      "enableLabel": "Enable WhatsApp AI Assistant",
+      "personalitySection": "Personality",
+      "ordersSection": "Orders & Support",
+      "save": "Save AI Assistant"
+    }
   }
 }

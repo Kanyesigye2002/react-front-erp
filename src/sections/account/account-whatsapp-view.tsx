@@ -3,6 +3,8 @@ import type {
   WhatsappEventKey,
   WhatsappEventsConfig,
   WhatsappWebhookConfig,
+  WhatsappAutoReplyConfig,
+  WhatsappAiAssistantConfig,
   EnterpriseWhatsappStatusResponse,
 } from 'src/api/firestore/whatsapp';
 
@@ -41,11 +43,14 @@ import {
   EVOLUTION_WEBHOOK_EVENTS,
   sendTestWhatsappMessageCf,
   connectEnterpriseWhatsappCf,
+  DEFAULT_WHATSAPP_AUTO_REPLY,
   listEnterpriseWhatsappLogsCf,
   getEnterpriseWhatsappStatusCf,
+  DEFAULT_WHATSAPP_AI_ASSISTANT,
   disconnectEnterpriseWhatsappCf,
   saveEnterpriseWhatsappWebhookCf,
   saveEnterpriseWhatsappSettingsCf,
+  enableWhatsappAttendanceWebhookCf,
   pollEvolutionConnectionStateDirect,
 } from 'src/api/firestore/whatsapp';
 
@@ -54,6 +59,9 @@ import { toast } from 'src/components/snackbar';
 import { Iconify } from 'src/components/iconify';
 
 import { useAuthContext } from 'src/auth/hooks';
+
+import { WhatsappAutoReplyCard } from './whatsapp-autoreply-card';
+import { WhatsappAiAssistantCard } from './whatsapp-ai-assistant-card';
 
 // ----------------------------------------------------------------------
 
@@ -66,6 +74,9 @@ const EVENT_LABELS: Record<string, string> = {
   orderRejected: 'Pedido recusado',
   storeOwnerNewOrder: 'Alerta novo pedido (loja)',
   saleReceipt: 'Comprovante de venda (PDV)',
+  autoReply: 'Auto-resposta (Cardápio Online)',
+  aiReply: 'Resposta do Atendente IA',
+  aiHandoff: 'Transferência para humano (IA)',
   test: 'Mensagem de teste',
 };
 
@@ -146,6 +157,13 @@ export function AccountWhatsappView() {
     webhookBase64: false,
     events: [],
   });
+  const [autoReply, setAutoReply] = useState<WhatsappAutoReplyConfig>({
+    ...DEFAULT_WHATSAPP_AUTO_REPLY,
+  });
+  const [aiAssistant, setAiAssistant] = useState<WhatsappAiAssistantConfig>({
+    ...DEFAULT_WHATSAPP_AI_ASSISTANT,
+  });
+  const [enablingInboundWebhook, setEnablingInboundWebhook] = useState(false);
 
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -183,6 +201,12 @@ export function AccountWhatsappView() {
             webhookBase64: Boolean(st.webhook.webhookBase64),
             events: Array.isArray(st.webhook.events) ? st.webhook.events : [],
           });
+        }
+        if (st.autoReply) {
+          setAutoReply({ ...DEFAULT_WHATSAPP_AUTO_REPLY, ...st.autoReply });
+        }
+        if (st.aiAssistant) {
+          setAiAssistant({ ...DEFAULT_WHATSAPP_AI_ASSISTANT, ...st.aiAssistant });
         }
         setLogs(logsRes.logs || []);
         if (st.state === 'open' && qrDialogOpen) {
@@ -267,6 +291,8 @@ export function AccountWhatsappView() {
         events,
         ownerAlertPhone: ownerAlertPhone.trim(),
         templates,
+        autoReply,
+        aiAssistant,
       });
       toast.success('Configurações de WhatsApp salvas com sucesso!');
       await loadData(true);
@@ -274,6 +300,25 @@ export function AccountWhatsappView() {
       toast.error(getFirebaseErrorMessage(error, 'Erro ao salvar configurações.'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleEnableInboundWebhook = async () => {
+    if (!enterpriseId) return;
+    setEnablingInboundWebhook(true);
+    try {
+      const res = await enableWhatsappAttendanceWebhookCf(enterpriseId);
+      setWebhook(res.webhook);
+      if (res.syncedToEvolution) {
+        toast.success('Webhook de atendimento automático ativado na Evolution API!');
+      } else {
+        toast.warning(res.syncWarning || 'Webhook salvo no Firestore (verifique Evolution API).');
+      }
+      await loadData(true);
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error, 'Não foi possível ativar o webhook automático.'));
+    } finally {
+      setEnablingInboundWebhook(false);
     }
   };
 
@@ -347,7 +392,7 @@ export function AccountWhatsappView() {
 
   if (loading) {
     return (
-      <Stack spacing={3} sx={{ mx: 'auto', width: 1, maxWidth: { xs: 720, xl: 880 } }}>
+      <Stack spacing={3} sx={{ mx: 'auto', width: 1, maxWidth: { xs: 720, lg: 1080 } }}>
         <Card sx={{ p: 3 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
             <Box sx={{ flex: 1 }}>
@@ -391,7 +436,7 @@ export function AccountWhatsappView() {
           p: { xs: 3, sm: 5 },
           mx: 'auto',
           width: 1,
-          maxWidth: { xs: 720, xl: 880 },
+          maxWidth: { xs: 720, lg: 1080 },
         }}
       >
         <Stack spacing={1.5} alignItems="center" sx={{ textAlign: 'center' }}>
@@ -425,7 +470,7 @@ export function AccountWhatsappView() {
   const isConnecting = status?.state === 'connecting';
 
   return (
-    <Stack spacing={3} sx={{ mx: 'auto', width: 1, maxWidth: { xs: 720, xl: 880 } }}>
+    <Stack spacing={3} sx={{ mx: 'auto', width: 1, maxWidth: { xs: 720, lg: 1080 } }}>
       {!canEdit && (
         <Alert severity="info">
           Visualização somente leitura. Apenas o administrador da empresa ou da plataforma possui
@@ -767,6 +812,32 @@ export function AccountWhatsappView() {
           </Stack>
         </Collapse>
       </Card>
+
+      {/* Card: Auto-resposta (Cardápio Online) */}
+      <WhatsappAutoReplyCard
+        value={autoReply}
+        onChange={setAutoReply}
+        onSave={handleSaveSettings}
+        saving={saving}
+        canEdit={canEdit}
+        storeSlug={status?.storeSlug}
+        inboundWebhookUrl={status?.inboundWebhookUrl}
+        onEnableInboundWebhook={handleEnableInboundWebhook}
+        enablingWebhook={enablingInboundWebhook}
+      />
+
+      {/* Card: Atendente IA da Loja + Simulador */}
+      <WhatsappAiAssistantCard
+        enterpriseId={enterpriseId}
+        storeName={status?.storeName}
+        aiProviderConfigured={status?.aiProviderConfigured}
+        value={aiAssistant}
+        autoReplyDraft={autoReply}
+        onChange={setAiAssistant}
+        onSave={handleSaveSettings}
+        saving={saving}
+        canEdit={canEdit}
+      />
 
       {/* Card 2: Eventos Automáticos */}
       <Card>

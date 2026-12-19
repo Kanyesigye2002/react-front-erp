@@ -1200,5 +1200,28 @@
       "print": "Imprimir",
       "cutLine": "Corte térmico — Via Cozinha"
     }
+  },
+  "whatsappAttendance": {
+    "autoReply": {
+      "title": "Auto-resposta (Cardápio Online)",
+      "subheader": "Quando um cliente enviar mensagem no WhatsApp, informe automaticamente o link do cardápio online para fazer o pedido.",
+      "enableLabel": "Ativar auto-resposta com link do cardápio online",
+      "enableHint": "Custo zero de IA. Se o Atendente IA abaixo estiver ligado, a IA assume a conversa e usa este texto como fallback.",
+      "cooldownLabel": "Intervalo mínimo por cliente",
+      "onlyWhenClosed": "Enviar somente quando a loja estiver fechada",
+      "messageLabel": "Mensagem de boas-vindas",
+      "enableWebhookBtn": "Ativar webhook automático",
+      "webhookHint": "Para responder mensagens recebidas automaticamente, aponte o webhook da instância para o receptor oficial de atendimento (MESSAGES_UPSERT).",
+      "resetTemplate": "Restaurar mensagem padrão",
+      "save": "Salvar auto-resposta"
+    },
+    "ai": {
+      "title": "Atendente IA da Loja (WhatsApp)",
+      "subheader": "Configure a personalidade e as regras da IA padrão do sistema para recomendar itens do seu cardápio real, tirar dúvidas e direcionar clientes para o pedido online.",
+      "enableLabel": "Ativar Atendente IA no WhatsApp",
+      "personalitySection": "Personalidade",
+      "ordersSection": "Pedidos e atendimento",
+      "save": "Salvar Atendente IA"
+    }
   }
 }

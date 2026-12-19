@@ -1201,5 +1201,28 @@
       "print": "Imprimir",
       "cutLine": "Corte térmico — Copia Cocina"
     }
+  },
+  "whatsappAttendance": {
+    "autoReply": {
+      "title": "Respuesta automática (Menú Online)",
+      "subheader": "Cuando un cliente envíe un mensaje por WhatsApp, responde automáticamente con el enlace de tu menú online.",
+      "enableLabel": "Activar respuesta automática con enlace del menú",
+      "enableHint": "Sin costo de IA. Si el Asistente IA está activo, la IA atiende la conversación y usa este texto como respaldo.",
+      "cooldownLabel": "Intervalo mínimo por cliente",
+      "onlyWhenClosed": "Enviar solo cuando la tienda esté cerrada",
+      "messageLabel": "Mensaje de bienvenida",
+      "enableWebhookBtn": "Activar webhook automático",
+      "webhookHint": "Apunta el webhook de la instancia al receptor oficial de atención (MESSAGES_UPSERT) para responder automáticamente.",
+      "resetTemplate": "Restaurar mensaje predeterminado",
+      "save": "Guardar respuesta automática"
+    },
+    "ai": {
+      "title": "Asistente IA de la Tienda (WhatsApp)",
+      "subheader": "Configura la personalidad y las reglas de la IA predeterminada para recomendar productos reales, resolver dudas y enviar el enlace del pedido online.",
+      "enableLabel": "Activar Asistente IA en WhatsApp",
+      "personalitySection": "Personalidad",
+      "ordersSection": "Pedidos y atención",
+      "save": "Guardar Asistente IA"
+    }
   }
 }

@@ -76,6 +76,73 @@ export type WhatsappWebhookConfig = {
   events: string[];
 };
 
+export type WhatsappAutoReplyConfig = {
+  enabled: boolean;
+  cooldownHours: number;
+  onlyWhenStoreClosed: boolean;
+  messageTemplate: string;
+};
+
+export type WhatsappAiResponseStyle = 'direct' | 'detailed';
+export type WhatsappAiTone = 'friendly' | 'professional' | 'casual';
+export type WhatsappAiEmojiUsage = 'none' | 'moderate' | 'high';
+export type WhatsappAiOrderAction = 'send_catalog_link' | 'guide_then_link';
+export type WhatsappAiHumanHandoff = 'never' | 'on_request' | 'on_insistence';
+export type WhatsappAiCatalogLinkMode = 'first_and_on_request' | 'on_request_only';
+
+export type WhatsappAiAssistantConfig = {
+  enabled: boolean;
+  assistantName: string;
+  responseStyle: WhatsappAiResponseStyle;
+  tone: WhatsappAiTone;
+  emojiUsage: WhatsappAiEmojiUsage;
+  useAdvancedPrompt: boolean;
+  customInstructions: string;
+  orderAction: WhatsappAiOrderAction;
+  humanHandoffMode: WhatsappAiHumanHandoff;
+  handoffPauseMinutes: number;
+  catalogLinkMode: WhatsappAiCatalogLinkMode;
+  fixedOpeningMessage: string;
+};
+
+export const DEFAULT_WHATSAPP_AUTO_REPLY: WhatsappAutoReplyConfig = {
+  enabled: false,
+  cooldownHours: 6,
+  onlyWhenStoreClosed: false,
+  messageTemplate:
+    'Olá! 👋 Bem-vindo(a) à *{{loja}}*!\n\nVocê pode ver nosso cardápio completo e fazer seu pedido online por aqui:\n{{link}}\n\n{{horario}}',
+};
+
+export const DEFAULT_WHATSAPP_AI_ASSISTANT: WhatsappAiAssistantConfig = {
+  enabled: false,
+  assistantName: 'Atendente Virtual',
+  responseStyle: 'direct',
+  tone: 'friendly',
+  emojiUsage: 'moderate',
+  useAdvancedPrompt: false,
+  customInstructions: '',
+  orderAction: 'send_catalog_link',
+  humanHandoffMode: 'on_insistence',
+  handoffPauseMinutes: 30,
+  catalogLinkMode: 'first_and_on_request',
+  fixedOpeningMessage: '',
+};
+
+export type WhatsappSimulationMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+  at?: string;
+};
+
+export type SimulateWhatsappAssistantResponse = {
+  reply: string;
+  usedFallback: boolean;
+  fallbackReason?: string;
+  handoffTriggered: boolean;
+  provider: string;
+  model: string;
+};
+
 export type EnterpriseWhatsappStatusResponse = {
   eligible: boolean;
   instanceName: string;
@@ -86,6 +153,12 @@ export type EnterpriseWhatsappStatusResponse = {
   ownerAlertPhone: string;
   templates: Record<WhatsappEventKey, string>;
   webhook?: WhatsappWebhookConfig;
+  autoReply?: WhatsappAutoReplyConfig;
+  aiAssistant?: WhatsappAiAssistantConfig;
+  storeName?: string;
+  storeSlug?: string;
+  inboundWebhookUrl?: string;
+  aiProviderConfigured?: boolean;
 };
 
 export type ConnectEnterpriseWhatsappResponse = {
@@ -251,6 +324,8 @@ export function saveEnterpriseWhatsappSettingsCf(
     events: WhatsappEventsConfig;
     ownerAlertPhone?: string;
     templates?: Partial<Record<WhatsappEventKey, string>>;
+    autoReply?: WhatsappAutoReplyConfig;
+    aiAssistant?: WhatsappAiAssistantConfig;
   }
 ): Promise<{ saved: boolean }> {
   return call<
@@ -261,6 +336,8 @@ export function saveEnterpriseWhatsappSettingsCf(
         events: WhatsappEventsConfig;
         ownerAlertPhone?: string;
         templates?: Partial<Record<WhatsappEventKey, string>>;
+        autoReply?: WhatsappAutoReplyConfig;
+        aiAssistant?: WhatsappAiAssistantConfig;
       };
     },
     { saved: boolean }
@@ -354,4 +431,35 @@ export function sendSaleReceiptWhatsappCf(
     'sendSaleReceiptWhatsapp',
     { enterpriseId, saleId, phone }
   );
+}
+
+export function simulateWhatsappAssistantCf(payload: {
+  enterpriseId: string;
+  message: string;
+  history: WhatsappSimulationMessage[];
+  draftAiAssistant: WhatsappAiAssistantConfig;
+  draftAutoReply: WhatsappAutoReplyConfig;
+}): Promise<SimulateWhatsappAssistantResponse> {
+  return call<typeof payload, SimulateWhatsappAssistantResponse>(
+    'simulateWhatsappAssistant',
+    payload
+  );
+}
+
+export function enableWhatsappAttendanceWebhookCf(
+  enterpriseId: string,
+  webhookUrl?: string
+): Promise<{
+  webhook: WhatsappWebhookConfig;
+  syncedToEvolution: boolean;
+  syncWarning: string | null;
+}> {
+  return call<
+    { enterpriseId: string; webhookUrl?: string },
+    {
+      webhook: WhatsappWebhookConfig;
+      syncedToEvolution: boolean;
+      syncWarning: string | null;
+    }
+  >('enableWhatsappAttendanceWebhook', { enterpriseId, webhookUrl });
 }
