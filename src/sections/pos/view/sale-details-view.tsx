@@ -873,7 +873,10 @@ export function SaleDetailsView({ saleId }: Props) {
           enterprise={enterprise}
           initialPdfView={openInPdf}
           autoPrint={autoPrint}
-          onAutoPrintDone={() => setAutoPrint(false)}
+          onAutoPrintDone={() => {
+            setAutoPrint(false);
+            cupomDialog.onFalse();
+          }}
           onOpenEmail={() => {
             setRecipientEmail(sale.customerEmail || '');
             emailDialog.onTrue();

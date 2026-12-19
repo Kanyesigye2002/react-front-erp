@@ -386,6 +386,8 @@
     "certExpires": "Validade do A1",
     "certUploaded": "Certificado armazenado",
     "certThumbprint": "Impressão digital",
+    "testCertSefaz": "Testar Certificado na SEFAZ",
+    "testCertSefazError": "Falha ao validar certificado na SEFAZ",
     "switchProviderConfirm": "Trocar provedor fiscal? Confirme CSC e credenciais.",
     "ufPilotHint": "SEFAZ direto exige UF do cadastro da empresa habilitada no mapa (piloto: PA, PR).",
     "productCard": "Fiscal",

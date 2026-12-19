@@ -1945,6 +1945,23 @@ exports.updateOnlineOrderStatus = onlineOrders.updateOnlineOrderStatus;
 exports.publicStoreShareMeta = onlineOrders.publicStoreShareMeta;
 
 // Consolidated low-cost Cloud Function router (17 actions -> 1 single Cloud Run container)
+localActionHandlers.checkSefazCertStatus = async (request) => {
+  const enterpriseId = String(request.data?.enterpriseId || '').trim();
+  if (!enterpriseId) {
+    throw new HttpsError('invalid-argument', 'enterpriseId is required');
+  }
+  assertSameEnterpriseMember(request, enterpriseId);
+  try {
+    return await nfceService.checkSefazCertStatusForEnterprise(db, {
+      enterpriseId,
+      uf: request.data?.uf ? String(request.data.uf).trim() : undefined,
+      environment: request.data?.environment ? String(request.data.environment).trim() : undefined,
+    });
+  } catch (error) {
+    throw mapNfceHttpsError(error);
+  }
+};
+
 const ERP_ACTION_HANDLERS = {
   ...whatsappService.handlers,
   ...userSwitch.handlers,

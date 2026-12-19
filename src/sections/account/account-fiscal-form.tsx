@@ -1,4 +1,5 @@
 import type { ReceiptModelType } from 'src/api/firestore/platform';
+import type { SefazCertStatusResult } from 'src/api/firestore/nfce';
 
 import { z as zod } from 'zod';
 import { useForm } from 'react-hook-form';
@@ -26,7 +27,11 @@ import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 
 import { useTranslate } from 'src/locales';
 import { getEnterprise, updateEnterpriseSettings } from 'src/api/firestore/platform';
-import { uploadEnterpriseFiscalCert, saveEnterpriseFiscalSecrets } from 'src/api/firestore/nfce';
+import {
+  checkSefazCertStatusCf,
+  uploadEnterpriseFiscalCert,
+  saveEnterpriseFiscalSecrets,
+} from 'src/api/firestore/nfce';
 
 import { toast } from 'src/components/snackbar';
 import { Iconify } from 'src/components/iconify';
@@ -103,6 +108,8 @@ export function AccountFiscalForm() {
   const [a1Thumbprint, setA1Thumbprint] = useState('');
   const [a1ExpiresAt, setA1ExpiresAt] = useState('');
   const [pfxFile, setPfxFile] = useState<File | null>(null);
+  const [testingCert, setTestingCert] = useState(false);
+  const [sefazStatusResult, setSefazStatusResult] = useState<SefazCertStatusResult | null>(null);
   const openFiscal = useBoolean(true);
   const openFees = useBoolean(true);
 
@@ -152,8 +159,32 @@ export function AccountFiscalForm() {
   } = methods;
 
   const provider = watch('fiscalIssuerProvider');
+  const nfceEnvironment = watch('nfceEnvironment');
   const isSefazDirect = provider === 'sefaz-direct';
   const isSefazSimulator = provider === 'sefaz-simulator';
+
+  const handleTestCertSefaz = async () => {
+    if (!enterpriseId) return;
+    setTestingCert(true);
+    setSefazStatusResult(null);
+    try {
+      const res = await checkSefazCertStatusCf({
+        enterpriseId,
+        environment: nfceEnvironment,
+      });
+      setSefazStatusResult(res);
+      if (res.online) {
+        toast.success(`SEFAZ ${res.uf} (${res.environment}): ${res.cStat} — ${res.xMotivo}`);
+      } else {
+        toast.warning(`SEFAZ ${res.uf} (${res.environment}): ${res.cStat} — ${res.xMotivo}`);
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error(getFirebaseErrorMessage(error, t('fiscal.testCertSefazError')));
+    } finally {
+      setTestingCert(false);
+    }
+  };
 
   useEffect(() => {
     if (!enterpriseId) {
@@ -428,12 +459,36 @@ export function AccountFiscalForm() {
               {isSefazDirect && (
                 <Stack spacing={2}>
                   {(a1Thumbprint || a1ExpiresAt) && (
-                    <Alert severity="success">
+                    <Alert
+                      severity="success"
+                      action={
+                        <LoadingButton
+                          size="small"
+                          color="inherit"
+                          variant="outlined"
+                          loading={testingCert}
+                          onClick={handleTestCertSefaz}
+                          sx={{ whiteSpace: 'nowrap' }}
+                        >
+                          {t('fiscal.testCertSefaz')}
+                        </LoadingButton>
+                      }
+                    >
                       {t('fiscal.certUploaded')}
                       {a1ExpiresAt ? ` — ${t('fiscal.certExpires')}: ${a1ExpiresAt}` : ''}
                       {a1Thumbprint
                         ? ` — ${t('fiscal.certThumbprint')}: ${a1Thumbprint.slice(0, 16)}…`
                         : ''}
+                    </Alert>
+                  )}
+                  {sefazStatusResult && (
+                    <Alert severity={sefazStatusResult.online ? 'success' : 'warning'}>
+                      SEFAZ {sefazStatusResult.uf} (
+                      {sefazStatusResult.environment === 'production'
+                        ? t('account.nfceProduction')
+                        : t('account.nfceHomologation')}
+                      ): cStat {sefazStatusResult.cStat || '—'} —{' '}
+                      {sefazStatusResult.xMotivo || 'Sem motivo retornado'}
                     </Alert>
                   )}
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">

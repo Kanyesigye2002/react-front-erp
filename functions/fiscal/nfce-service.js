@@ -50,14 +50,23 @@ function resolveIssuer(enterprise, secrets) {
   return createFiscalIssuer(provider);
 }
 
-function hasIssuerCredentialsFor(enterprise, secrets) {
-  if (process.env.NFCE_ISSUER === 'mock') return true;
+function getMissingIssuerCredentials(enterprise, secrets) {
+  if (process.env.NFCE_ISSUER === 'mock') return [];
   const provider = enterprise.fiscalIssuerProvider || secrets?.provider || 'sefaz-simulator';
-  if (provider === 'sefaz-simulator') return true;
+  if (provider === 'sefaz-simulator') return [];
   if (provider === 'sefaz-direct') {
-    return Boolean(secrets?.a1PfxBase64 && secrets?.a1Password && secrets?.cscId && secrets?.cscToken);
+    const missing = [];
+    if (!secrets?.a1PfxBase64) missing.push('Certificado A1 (.pfx)');
+    if (!secrets?.a1Password) missing.push('Senha do Certificado A1');
+    if (!secrets?.cscId) missing.push('CSC ID');
+    if (!secrets?.cscToken) missing.push('Token CSC');
+    return missing;
   }
-  return Boolean(secrets?.apiToken);
+  return secrets?.apiToken ? [] : ['API Token'];
+}
+
+function hasIssuerCredentialsFor(enterprise, secrets) {
+  return getMissingIssuerCredentials(enterprise, secrets).length === 0;
 }
 
 async function allocateNextNfceNumber(db, { enterpriseId, environment, series }) {
@@ -83,34 +92,45 @@ async function allocateNextNfceNumber(db, { enterpriseId, environment, series })
 }
 
 async function loadProductsForSale(db, enterpriseId, sale) {
-  const ids = [...new Set((sale.items || []).map((i) => i.productId).filter(Boolean))];
+  const nameById = new Map();
+  (sale.items || []).forEach((item) => {
+    if (item?.productId && !nameById.has(item.productId)) {
+      nameById.set(item.productId, item.productName || item.productId);
+    }
+  });
+  const ids = [...nameById.keys()];
   const products = [];
   await Promise.all(
     ids.map(async (id) => {
       const snap = await db.doc(`enterprises/${enterpriseId}/products/${id}`).get();
       if (!snap.exists) {
-        products.push({ id, productId: id });
+        products.push({ id, productId: id, name: nameById.get(id) });
         return;
       }
-      products.push({ id, productId: id, ...snap.data() });
+      const data = snap.data() || {};
+      products.push({ id, productId: id, name: data.name || nameById.get(id), ...data });
     })
   );
   return products;
 }
 
-function enterpriseSnapshot(enterprise, hasIssuerCredentials) {
+function enterpriseSnapshot(enterprise, hasIssuerCredentials, missingIssuerCredentials = []) {
   return {
     nfceEnabled: enterprise.nfceEnabled === true,
     taxRegime: enterprise.taxRegime || null,
     nfceSeries: enterprise.nfceSeries || null,
     nfceEnvironment:
       enterprise.nfceEnvironment === 'production' ? 'production' : 'homologation',
+    fiscalIssuerProvider: enterprise.fiscalIssuerProvider || null,
     hasIssuerCredentials,
+    missingIssuerCredentials,
   };
 }
 
 function productSnapshots(products) {
   return products.map((p) => ({
+    id: p.id,
+    name: p.name || p.sku || p.id,
     ncm: p.ncm,
     origin: typeof p.origin === 'number' ? p.origin : p.origin != null ? Number(p.origin) : null,
     cstOrCsosn: p.cstOrCsosn,
@@ -258,7 +278,8 @@ async function issueSaleNfceForEnterprise(db, { enterpriseId, saleId, issuerFact
   }
   const enterprise = { id: enterpriseId, ...entSnap.data() };
   const secrets = await loadFiscalSecrets(db, enterpriseId);
-  const hasCreds = hasIssuerCredentialsFor(enterprise, secrets);
+  const missingCreds = getMissingIssuerCredentials(enterprise, secrets);
+  const hasCreds = missingCreds.length === 0;
 
   const ref = saleRef(db, enterpriseId, saleId);
   const saleSnap = await ref.get();
@@ -270,7 +291,10 @@ async function issueSaleNfceForEnterprise(db, { enterpriseId, saleId, issuerFact
   const sale = { id: saleId, ...saleSnap.data() };
   const products = await loadProductsForSale(db, enterpriseId, sale);
 
-  const gate = canEmitNfce(enterpriseSnapshot(enterprise, hasCreds), productSnapshots(products));
+  const gate = canEmitNfce(
+    enterpriseSnapshot(enterprise, hasCreds, missingCreds),
+    productSnapshots(products)
+  );
   if (!gate.ok) {
     await ref.set(
       {
@@ -442,6 +466,59 @@ async function processPendingNfceBatch(db, { enterpriseId, limit = 10 }) {
   return results;
 }
 
+async function checkSefazCertStatusForEnterprise(db, { enterpriseId, uf, environment }) {
+  const entSnap = await enterpriseRef(db, enterpriseId).get();
+  if (!entSnap.exists) {
+    const err = new Error('Enterprise not found');
+    err.code = 'not-found';
+    throw err;
+  }
+  const enterprise = { id: enterpriseId, ...entSnap.data() };
+  const secrets = await loadFiscalSecrets(db, enterpriseId);
+  if (!secrets?.a1PfxBase64 || !secrets?.a1Password) {
+    const err = new Error('Certificado A1 (.pfx) não configurado para esta empresa');
+    err.code = 'missing_fiscal_config';
+    throw err;
+  }
+
+  assertA1NotExpired(secrets);
+
+  const { loadPfx } = require('./a1-signer');
+  const { consultarStatusServico } = require('./sefaz-client');
+  const { resolveNfceEndpoint } = require('./uf-endpoints');
+
+  const loaded = loadPfx({
+    pfxBase64: secrets.a1PfxBase64,
+    password: secrets.a1Password,
+  });
+
+  const resolvedUf = String(uf || enterprise.state || enterprise.uf || 'PR')
+    .trim()
+    .toUpperCase();
+  const resolvedEnv =
+    (environment || enterprise.nfceEnvironment) === 'production' ? 'production' : 'homologation';
+  const endpoint = resolveNfceEndpoint(resolvedUf, resolvedEnv);
+
+  const status = await consultarStatusServico({
+    endpointUrl: endpoint.statusUrl,
+    cUF: endpoint.cUF,
+    environment: resolvedEnv,
+    certificatePem: loaded.certificatePem,
+    privateKeyPem: loaded.privateKeyPem,
+  });
+
+  return {
+    online: Boolean(status.online),
+    cStat: status.cStat || '',
+    xMotivo: status.xMotivo || '',
+    uf: endpoint.uf,
+    environment: resolvedEnv,
+    statusUrl: endpoint.statusUrl,
+    a1Thumbprint: loaded.thumbprint,
+    a1ExpiresAt: loaded.a1ExpiresAt || null,
+  };
+}
+
 module.exports = {
   saveEnterpriseFiscalSecrets,
   uploadEnterpriseFiscalCert,
@@ -451,4 +528,5 @@ module.exports = {
   processPendingNfceBatch,
   loadFiscalSecrets,
   hasIssuerCredentialsFor,
+  checkSefazCertStatusForEnterprise,
 };

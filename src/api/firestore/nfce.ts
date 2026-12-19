@@ -65,6 +65,28 @@ export function cancelSaleNfceCf(input: {
   return call<typeof input, { saleId: string; nfceStatus: string }>('cancelSaleNfce', input);
 }
 
+export type SefazCertStatusResult = {
+  online: boolean;
+  cStat: string;
+  xMotivo: string;
+  uf: string;
+  environment: 'homologation' | 'production';
+  statusUrl: string;
+  a1Thumbprint: string;
+  a1ExpiresAt?: string | null;
+};
+
+export function checkSefazCertStatusCf(input: {
+  enterpriseId: string;
+  uf?: string;
+  environment?: 'homologation' | 'production';
+}) {
+  return call<typeof input & { action: string }, SefazCertStatusResult>('erpActions', {
+    action: 'checkSefazCertStatus',
+    ...input,
+  });
+}
+
 export function retryPendingNfceCf(input: { enterpriseId: string; saleId?: string }) {
   return call<typeof input, IssueSaleNfceResult | { results: unknown[] }>(
     'retryPendingNfce',

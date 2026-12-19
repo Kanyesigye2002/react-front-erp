@@ -129,6 +129,9 @@ describe('NFC-e emission certification (mock + homologation + production)', () =
     const savedSale = db.store.get('enterprises/ds3i/sales/sale2');
     assert.equal(savedSale.nfceStatus, 'error');
     assert.match(savedSale.nfceLastError, /missing_fiscal_product_data/);
+    assert.match(savedSale.nfceLastError, /Produto Sem NCM/);
+    assert.match(savedSale.nfceLastError, /NCM/);
+    assert.match(savedSale.nfceLastError, /CST\/CSOSN/);
   });
 
   it('maps Focus NFe payload with exact NCM, origin, CST/CSOSN and CFOP', () => {

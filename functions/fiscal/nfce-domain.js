@@ -6,8 +6,16 @@ function isValidOrigin(origin) {
   return typeof origin === 'number' && Number.isInteger(origin) && origin >= 0 && origin <= 8;
 }
 
+function missingProductFields(product) {
+  const missing = [];
+  if (!hasText(product.ncm)) missing.push('NCM');
+  if (!isValidOrigin(product.origin)) missing.push('Origem');
+  if (!hasText(product.cstOrCsosn)) missing.push('CST/CSOSN');
+  return missing;
+}
+
 function productReady(product) {
-  return hasText(product.ncm) && isValidOrigin(product.origin) && hasText(product.cstOrCsosn);
+  return missingProductFields(product).length === 0;
 }
 
 function canEmitNfce(enterprise, products) {
@@ -20,10 +28,17 @@ function canEmitNfce(enterprise, products) {
   }
 
   if (!enterprise.hasIssuerCredentials) {
+    const missingList = Array.isArray(enterprise.missingIssuerCredentials)
+      ? enterprise.missingIssuerCredentials
+      : [];
+    const providerLabel = enterprise.fiscalIssuerProvider || 'sefaz-direct';
+    const message = missingList.length
+      ? `Credenciais fiscais (${providerLabel}) incompletas: falta ${missingList.join(', ')}`
+      : 'Fiscal issuer credentials are missing';
     return {
       ok: false,
       code: 'missing_fiscal_config',
-      message: 'Fiscal issuer credentials are missing',
+      message,
     };
   }
 
@@ -35,11 +50,30 @@ function canEmitNfce(enterprise, products) {
     };
   }
 
-  if (!products.length || products.some((p) => !productReady(p))) {
+  if (!products.length) {
     return {
       ok: false,
       code: 'missing_fiscal_product_data',
-      message: 'One or more products lack NCM, origin, or CST/CSOSN',
+      message: 'A venda não possui produtos vinculados com cadastro fiscal',
+    };
+  }
+
+  const invalidDetails = products
+    .map((p) => {
+      const missing = missingProductFields(p);
+      if (!missing.length) return null;
+      const label = hasText(p.name) ? String(p.name).trim() : hasText(p.id) ? String(p.id) : 'Produto';
+      return `${label} (falta ${missing.join(', ')})`;
+    })
+    .filter(Boolean);
+
+  if (invalidDetails.length) {
+    const preview = invalidDetails.slice(0, 5).join('; ');
+    const extra = invalidDetails.length > 5 ? ` (+${invalidDetails.length - 5} outro(s))` : '';
+    return {
+      ok: false,
+      code: 'missing_fiscal_product_data',
+      message: `Produtos sem dados fiscais obrigatórios: ${preview}${extra}`,
     };
   }
 

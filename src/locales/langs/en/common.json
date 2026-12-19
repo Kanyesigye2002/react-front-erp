@@ -386,6 +386,8 @@
     "certExpires": "A1 validity",
     "certUploaded": "Certificate stored",
     "certThumbprint": "Thumbprint",
+    "testCertSefaz": "Test Certificate on SEFAZ",
+    "testCertSefazError": "Failed to validate certificate on SEFAZ",
     "switchProviderConfirm": "Switch tax provider? Confirm CSC and credentials.",
     "ufPilotHint": "SEFAZ direct requires the company state (UF) to be enabled in the map (pilot: PA, PR).",
     "productCard": "Tax",

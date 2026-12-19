@@ -3,7 +3,21 @@
  * Supports NFeAutorizacao4 and NFeStatusServico4 without third-party fiscal intermediaries.
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
+const tls = require('node:tls');
 const https = require('node:https');
+
+const ICP_BRASIL_CA_PATH = path.join(__dirname, 'icp-brasil-ca.pem');
+const TRUSTED_CAS = (() => {
+  const base = Array.isArray(tls.rootCertificates) ? [...tls.rootCertificates] : [];
+  if (fs.existsSync(ICP_BRASIL_CA_PATH)) {
+    const raw = fs.readFileSync(ICP_BRASIL_CA_PATH, 'utf8');
+    const blocks = raw.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) || [];
+    base.push(...blocks);
+  }
+  return base;
+})();
 
 function extractTag(xml, tag) {
   const re = new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`, 'i');
@@ -56,6 +70,7 @@ function postSoapMtls({ endpointUrl, body, certificatePem, privateKeyPem, timeou
         method: 'POST',
         cert: certificatePem,
         key: privateKeyPem,
+        ca: TRUSTED_CAS,
         rejectUnauthorized: true,
         headers: {
           'Content-Type': 'application/soap+xml; charset=utf-8',

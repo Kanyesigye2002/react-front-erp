@@ -38,6 +38,8 @@ if (!getApps().length) {
 }
 
 const auth = getAuth();
-await auth.setCustomUserClaims(uid, { enterpriseId: String(enterpriseId), role });
-console.log('Claims set:', { uid, enterpriseId: String(enterpriseId), role });
+const existing = (await auth.getUser(uid)).customClaims || {};
+const next = { ...existing, enterpriseId: String(enterpriseId), role };
+await auth.setCustomUserClaims(uid, next);
+console.log('Claims set:', { uid, claims: next });
 console.log('User must refresh ID token before ClaimsGuard will pass.');
