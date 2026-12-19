@@ -25,6 +25,8 @@ import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
 import { PaymentMethodIcon } from 'src/components/payment-method-icon';
 
+import { formatComplementsSummaryText } from 'src/sections/inventory/product/complement-rules';
+
 import {
   getOrderSlaInfo,
   getNextKanbanStatus,
@@ -307,17 +309,33 @@ export const OnlineOrderKanbanCardContent = memo(
             bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.06),
           }}
         >
-          {previewItems.map((item, idx) => (
-            <Typography
-              key={`${item.productId}-${idx}`}
-              variant="caption"
-              color="text.primary"
-              noWrap
-              sx={{ display: 'block', lineHeight: 1.5 }}
-            >
-              <strong>{item.qty}x</strong> {item.productName}
-            </Typography>
-          ))}
+          {previewItems.map((item, idx) => {
+            const complementsSummary = item.complements?.length
+              ? formatComplementsSummaryText(item.complements)
+              : '';
+            return (
+              <Box key={`${item.productId}-${idx}`}>
+                <Typography
+                  variant="caption"
+                  color="text.primary"
+                  noWrap
+                  sx={{ display: 'block', lineHeight: 1.5 }}
+                >
+                  <strong>{item.qty}x</strong> {item.productName}
+                </Typography>
+                {complementsSummary && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    noWrap
+                    sx={{ display: 'block', pl: 1, fontSize: 11, lineHeight: 1.35 }}
+                  >
+                    + {complementsSummary}
+                  </Typography>
+                )}
+              </Box>
+            );
+          })}
           {extraItemsCount > 0 && (
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
               +{extraItemsCount} {extraItemsCount === 1 ? 'item' : 'itens'}

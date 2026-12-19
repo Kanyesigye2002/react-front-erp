@@ -522,6 +522,12 @@
     "createHeading": "Create product",
     "editHeading": "Edit product",
     "newProduct": "New product",
+    "newCategory": "New category",
+    "newComplement": "New complement",
+    "tabs": {
+      "products": "Products",
+      "complements": "Complements"
+    },
     "createSubmit": "Create product",
     "saveSubmit": "Save changes",
     "details": "Details",

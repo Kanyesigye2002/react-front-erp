@@ -429,6 +429,21 @@ export function OnlineOrderDetailsDrawer({
                       {fCurrency(item.lineTotal)}
                     </Typography>
                   </Stack>
+                  {item.complements && item.complements.length > 0 && (
+                    <Stack spacing={0.25} sx={{ mt: 0.5, pl: 1 }}>
+                      {item.complements.map((c, cIdx) => (
+                        <Typography
+                          key={`${c.groupId}-${c.optionId}-${cIdx}`}
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ display: 'block', lineHeight: 1.4 }}
+                        >
+                          + {c.qty}x {c.optionName}
+                          {c.unitPrice > 0 ? ` (+${fCurrency(c.unitPrice * c.qty)})` : ''}
+                        </Typography>
+                      ))}
+                    </Stack>
+                  )}
                   {item.notes && (
                     <Typography
                       variant="caption"
