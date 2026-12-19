@@ -49,8 +49,9 @@ const STEP_INDEX: Record<OnlineOrderFulfillmentStatus, number> = {
   pending: 0,
   accepted: 1, // legado — normalizeCustomerFulfillmentStatus mapeia para preparing
   preparing: 1,
-  out_for_delivery: 2,
-  delivered: 3,
+  ready: 2,
+  out_for_delivery: 3,
+  delivered: 4,
   rejected: -1,
   cancelled: -1,
 };
@@ -62,6 +63,11 @@ export function getFulfillmentLabel(
   switch (normalizeCustomerFulfillmentStatus(status)) {
     case 'preparing':
       return { label: 'Em preparação', color: 'primary' };
+    case 'ready':
+      return {
+        label: deliveryType === 'delivery' ? 'Pronto p/ envio' : 'Pronto para retirada',
+        color: 'info',
+      };
     case 'out_for_delivery':
       return {
         label:
@@ -103,16 +109,17 @@ export function OrderProgressStepper({ status, deliveryType, rejectedReason, com
 
   // Sem etapa "Aceito": aceite já implica preparação na cozinha.
   const steps: StepDef[] = [
-    { key: 'pending', label: 'Recebido', icon: 'solar:document-text-bold' },
-    { key: 'preparing', label: 'Em preparação', icon: 'solar:box-bold' },
+    { key: 'pending', label: 'Em análise', icon: 'solar:document-text-bold' },
+    { key: 'preparing', label: 'Em preparo', icon: 'solar:fire-bold' },
+    { key: 'ready', label: 'Pronto', icon: 'solar:check-circle-bold' },
     {
       key: 'out_for_delivery',
       label:
         deliveryType === 'delivery'
-          ? 'Saiu p/ entrega'
+          ? 'Em entrega'
           : deliveryType === 'table'
-            ? 'Pronto p/ servir'
-            : 'Pronto p/ retirada',
+            ? 'Servindo'
+            : 'Retirando',
       icon:
         deliveryType === 'delivery'
           ? 'mdi:moped'

@@ -37,6 +37,7 @@ export type OnlineOrderFulfillmentStatus =
   | 'pending'
   | 'accepted'
   | 'preparing'
+  | 'ready'
   | 'out_for_delivery'
   | 'delivered'
   | 'rejected'
@@ -91,9 +92,11 @@ export type OnlineOrder = {
   rejectedReason?: string;
   acceptedAt?: string;
   preparingAt?: string;
+  readyAt?: string;
   dispatchedAt?: string;
   deliveredAt?: string;
   rejectedAt?: string;
+  scheduledFor?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -184,6 +187,7 @@ export type PlaceOnlineOrderInput = {
   paymentMethod: OnlinePayOnDeliveryMethod;
   paymentChannel?: OnlineOrderPaymentChannel;
   notes?: string;
+  scheduledFor?: string;
   origin?: string;
 };
 
@@ -223,6 +227,7 @@ export type PublicOrderTracking = {
   total: number;
   notes?: string;
   rejectedReason?: string;
+  scheduledFor?: string;
   createdAt: string;
   updatedAt: string;
   storeName?: string;
@@ -266,6 +271,7 @@ function mapFulfillmentStatus(
     raw === 'pending' ||
     raw === 'accepted' ||
     raw === 'preparing' ||
+    raw === 'ready' ||
     raw === 'out_for_delivery' ||
     raw === 'delivered' ||
     raw === 'rejected' ||
@@ -331,9 +337,11 @@ export function mapOnlineOrder(id: string, data: Record<string, unknown>): Onlin
     rejectedReason: optStr(data.rejectedReason),
     acceptedAt: optStr(data.acceptedAt),
     preparingAt: optStr(data.preparingAt),
+    readyAt: optStr(data.readyAt),
     dispatchedAt: optStr(data.dispatchedAt),
     deliveredAt: optStr(data.deliveredAt),
     rejectedAt: optStr(data.rejectedAt),
+    scheduledFor: optStr(data.scheduledFor),
     createdAt: String(data.createdAt ?? ''),
     updatedAt: String(data.updatedAt ?? ''),
   };
@@ -500,13 +508,13 @@ export async function getPublicTableSessionStatusCf(
 export function updateOnlineOrderStatusCf(
   enterpriseId: string,
   orderId: string,
-  fulfillmentStatus: 'accepted' | 'preparing' | 'out_for_delivery' | 'delivered'
+  fulfillmentStatus: 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
 ): Promise<{ fulfillmentStatus: OnlineOrderFulfillmentStatus }> {
   return call<
     {
       enterpriseId: string;
       orderId: string;
-      fulfillmentStatus: 'accepted' | 'preparing' | 'out_for_delivery' | 'delivered';
+      fulfillmentStatus: 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'delivered';
     },
     { fulfillmentStatus: OnlineOrderFulfillmentStatus }
   >('updateOnlineOrderStatus', { enterpriseId, orderId, fulfillmentStatus });

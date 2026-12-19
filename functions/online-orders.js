@@ -532,6 +532,19 @@ exports.placeOnlineOrder = onCall(LOW_CPU_CALLABLE_OPTS, async (request) => {
     throw new HttpsError('invalid-argument', 'items required');
   }
 
+  const rawScheduledFor = String(request.data?.scheduledFor || '').trim();
+  let scheduledForIso = null;
+  if (rawScheduledFor) {
+    const parsedScheduledMs = Date.parse(rawScheduledFor);
+    if (Number.isNaN(parsedScheduledMs) || parsedScheduledMs < Date.now() - 5 * 60 * 1000) {
+      throw new HttpsError(
+        'invalid-argument',
+        'Horário de agendamento inválido ou no passado.'
+      );
+    }
+    scheduledForIso = new Date(parsedScheduledMs).toISOString();
+  }
+
   const store = ctx.onlineStore || {};
   if (deliveryType === 'delivery' && store.acceptDelivery === false) {
     throw new HttpsError('failed-precondition', 'delivery_disabled');
@@ -749,6 +762,7 @@ exports.placeOnlineOrder = onCall(LOW_CPU_CALLABLE_OPTS, async (request) => {
     subtotal,
     total,
     notes: request.data?.notes != null ? String(request.data.notes) : null,
+    ...(scheduledForIso ? { scheduledFor: scheduledForIso } : {}),
     ...(isTableQrOrder ? { acceptedAt: timestamp, preparingAt: timestamp } : {}),
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -1205,6 +1219,7 @@ function mapPublicOrderSummary(id, data, enterprise) {
     total: Number(data.total || 0),
     notes: data.notes != null ? String(data.notes) : undefined,
     rejectedReason: data.rejectedReason != null ? String(data.rejectedReason) : undefined,
+    scheduledFor: data.scheduledFor ? String(data.scheduledFor) : undefined,
     createdAt: String(data.createdAt || ''),
     updatedAt: String(data.updatedAt || ''),
     storeName: String(enterprise.tradeName || enterprise.name || ''),
@@ -1442,6 +1457,7 @@ exports.getPublicOrderStatus = onCall(async (request) => {
 const VALID_FULFILLMENT_STATUSES = new Set([
   'accepted',
   'preparing',
+  'ready',
   'out_for_delivery',
   'delivered',
 ]);
@@ -1468,6 +1484,7 @@ exports.updateOnlineOrderStatus = onCall(async (request) => {
   const stageFieldMap = {
     accepted: 'acceptedAt',
     preparing: 'preparingAt',
+    ready: 'readyAt',
     out_for_delivery: 'dispatchedAt',
     delivered: 'deliveredAt',
   };
