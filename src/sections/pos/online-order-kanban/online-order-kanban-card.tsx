@@ -25,7 +25,11 @@ import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
 import { PaymentMethodIcon } from 'src/components/payment-method-icon';
 
-import { getOrderSlaInfo, getNextKanbanColumn } from './online-order-kanban-utils';
+import {
+  getOrderSlaInfo,
+  getNextKanbanStatus,
+  formatScheduledForLabel,
+} from './online-order-kanban-utils';
 
 import type { KanbanColumnId } from './online-order-kanban-utils';
 
@@ -79,7 +83,7 @@ type CardContentProps = {
   onRequestReject?: (order: OnlineOrder) => void;
   onChangeStatus?: (
     orderId: string,
-    next: 'preparing' | 'out_for_delivery' | 'delivered'
+    next: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
   ) => void;
   onPrintReceipt?: (order: OnlineOrder) => void;
 };
@@ -102,7 +106,8 @@ export const OnlineOrderKanbanCardContent = memo(
     const theme = useTheme();
 
     const sla = getOrderSlaInfo(order, estimatedMinutes, nowMs);
-    const nextCol = getNextKanbanColumn(columnId);
+    const nextStatus = getNextKanbanStatus(order, columnId);
+    const scheduledLabel = formatScheduledForLabel(order.scheduledFor);
     const hasNotes = Boolean(order.notes || order.items.some((i) => Boolean(i.notes)));
     const previewItems = order.items.slice(0, 2);
     const extraItemsCount = Math.max(0, order.items.length - previewItems.length);
@@ -119,29 +124,31 @@ export const OnlineOrderKanbanCardContent = memo(
       order.paymentChannel === 'online' && order.paymentStatus === 'awaiting_confirmation';
 
     const getPrimaryButtonLabel = () => {
-      if (!nextCol) return null;
-      if (nextCol === 'preparing' && columnId === 'pending') {
+      if (!nextStatus) return null;
+      if (columnId === 'pending') {
         return isAwaitingOnlinePix
           ? 'Confirmar PIX e Aceitar'
           : t('onlineOrders.kanban.actions.accept');
       }
-      if (nextCol === 'preparing') return t('onlineOrders.kanban.actions.startPreparing');
-      if (nextCol === 'out_for_delivery') {
+      if (columnId === 'preparing') {
+        return t('onlineOrders.kanban.actions.markReady');
+      }
+      if (columnId === 'ready') {
         return order.deliveryType === 'delivery'
           ? t('onlineOrders.kanban.actions.dispatchDelivery')
-          : t('onlineOrders.kanban.actions.readyPickup');
+          : t('onlineOrders.kanban.actions.finishPickup');
       }
       return t('onlineOrders.kanban.actions.finish');
     };
 
     const handlePrimaryClick = (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (!nextCol) return;
-      if (columnId === 'pending' && nextCol === 'preparing') {
+      if (!nextStatus) return;
+      if (columnId === 'pending' && nextStatus === 'preparing') {
         onAccept?.(order.id);
         return;
       }
-      onChangeStatus?.(order.id, nextCol);
+      onChangeStatus?.(order.id, nextStatus);
     };
 
     return (
@@ -225,6 +232,20 @@ export const OnlineOrderKanbanCardContent = memo(
             />
           </Tooltip>
         </Stack>
+
+        {/* Scheduled badge */}
+        {scheduledLabel && (
+          <Box>
+            <Label
+              variant="soft"
+              color="info"
+              startIcon={<Iconify icon="solar:calendar-mark-bold" width={14} />}
+              sx={{ height: 24, fontSize: 11 }}
+            >
+              Agendado: {scheduledLabel}
+            </Label>
+          </Box>
+        )}
 
         {/* Customer + Address */}
         <Box>
@@ -363,7 +384,7 @@ export const OnlineOrderKanbanCardContent = memo(
         <Divider sx={{ borderStyle: 'dashed' }} />
 
         <Stack direction="row" spacing={0.75} alignItems="center">
-          {nextCol ? (
+          {nextStatus ? (
             <LoadingButton
               fullWidth
               size="small"
@@ -371,7 +392,7 @@ export const OnlineOrderKanbanCardContent = memo(
               color={
                 columnId === 'pending'
                   ? 'success'
-                  : nextCol === 'delivered'
+                  : nextStatus === 'delivered'
                     ? 'success'
                     : 'primary'
               }

@@ -5,8 +5,9 @@ import type {
   OnlineOrderFulfillmentStatus,
 } from 'src/api/firestore/online-orders';
 
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 
+import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Card from '@mui/material/Card';
@@ -27,6 +28,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import { paths } from 'src/routes/paths';
 
 import { useBoolean } from 'src/hooks/use-boolean';
+import { playLoudOrderAlertSound } from 'src/hooks/use-online-orders-monitor';
 
 import { fDateTime } from 'src/utils/format-time';
 import { fCurrency } from 'src/utils/format-number';
@@ -86,6 +88,7 @@ type ViewMode = 'kanban' | 'list';
 
 const VIEW_MODE_STORAGE_KEY = 'erp.onlineOrders.viewMode';
 const AUTO_PRINT_STORAGE_KEY = 'erp.onlineOrders.autoPrintOnAccept';
+const BELL_MUTED_STORAGE_KEY = 'erp.onlineOrders.bellMuted';
 
 const TABLE_HEAD = [
   { id: 'createdAt', label: 'Pedido / Data', minWidth: 180, hideable: false },
@@ -136,6 +139,14 @@ function readInitialAutoPrint(): boolean {
   }
 }
 
+function readInitialBellMuted(): boolean {
+  try {
+    return window.localStorage.getItem(BELL_MUTED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 // ----------------------------------------------------------------------
 
 export function OnlineOrderListView() {
@@ -150,7 +161,12 @@ export function OnlineOrderListView() {
   const [viewMode, setViewMode] = useState<ViewMode>(readInitialViewMode);
   const [columnFixed, setColumnFixed] = useState(true);
   const [autoPrintOnAccept, setAutoPrintOnAccept] = useState<boolean>(readInitialAutoPrint);
+  const [bellMuted, setBellMuted] = useState<boolean>(readInitialBellMuted);
   const [kanbanPeriod, setKanbanPeriod] = useState<KanbanPeriodFilter>('today');
+
+  const bellAudioRef = useRef<HTMLAudioElement | null>(null);
+  const prevPendingCountRef = useRef<number>(0);
+  const wasBellActiveRef = useRef<boolean>(false);
 
   const [enterprise, setEnterprise] = useState<Enterprise | null>(null);
   const [loading, setLoading] = useState(true);
@@ -250,6 +266,41 @@ export function OnlineOrderListView() {
     }
   }, []);
 
+  const handleToggleBellMute = useCallback(() => {
+    setBellMuted((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(BELL_MUTED_STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const stopBell = useCallback(() => {
+    const audio = bellAudioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+  }, []);
+
+  const playBell = useCallback(() => {
+    try {
+      if (!bellAudioRef.current) {
+        bellAudioRef.current = new Audio('/assets/sounds/order-bell.wav');
+      }
+      const audio = bellAudioRef.current;
+      audio.currentTime = 0;
+      audio.play().catch(() => {
+        playLoudOrderAlertSound();
+      });
+    } catch {
+      playLoudOrderAlertSound();
+    }
+  }, []);
+
   const openReceiptForSaleId = useCallback(
     async (saleId: string, autoPrint: boolean) => {
       if (!enterpriseId) return;
@@ -278,6 +329,31 @@ export function OnlineOrderListView() {
 
   // 4 Indicadores Analíticos (Padrão /dashboard/pos/sales)
   const pendingRows = useMemo(() => rows.filter((r) => r.status === 'pending'), [rows]);
+  const pendingCount = pendingRows.length;
+
+  useEffect(() => {
+    const shouldRing = pendingCount > 0 && !bellMuted;
+    const prevCount = prevPendingCountRef.current;
+    const wasActive = wasBellActiveRef.current;
+
+    prevPendingCountRef.current = pendingCount;
+    wasBellActiveRef.current = shouldRing;
+
+    if (!shouldRing) {
+      stopBell();
+      return undefined;
+    }
+
+    if (!wasActive || pendingCount > prevCount) {
+      playBell();
+    }
+
+    const intervalId = window.setInterval(playBell, 6000);
+    return () => {
+      window.clearInterval(intervalId);
+      stopBell();
+    };
+  }, [bellMuted, pendingCount, playBell, stopBell]);
   const acceptedRows = useMemo(() => rows.filter((r) => r.status === 'accepted'), [rows]);
   const preparingRows = useMemo(
     () =>
@@ -331,11 +407,21 @@ export function OnlineOrderListView() {
     return filtered;
   }, [rows, deliveryFilters, paymentFilters, searchQuery]);
 
-  // Orders for Kanban (period filter keeps active orders always visible)
-  const kanbanOrders = useMemo(
-    () => filterOrdersByKanbanPeriod(baseFiltered, kanbanPeriod),
-    [baseFiltered, kanbanPeriod]
+  // Orders for Kanban (Hoje vs Agendado active orders)
+  const todayOrders = useMemo(
+    () => filterOrdersByKanbanPeriod(baseFiltered, 'today'),
+    [baseFiltered]
   );
+
+  const scheduledOrders = useMemo(
+    () => filterOrdersByKanbanPeriod(baseFiltered, 'scheduled'),
+    [baseFiltered]
+  );
+
+  const todayCount = todayOrders.length;
+  const scheduledCount = scheduledOrders.length;
+
+  const kanbanOrders = kanbanPeriod === 'scheduled' ? scheduledOrders : todayOrders;
 
   // Orders for List table (status tab + sorting)
   const dataFiltered = useMemo(() => {
@@ -476,7 +562,7 @@ export function OnlineOrderListView() {
   const handleChangeStatus = useCallback(
     async (
       orderId: string,
-      nextStatus: 'preparing' | 'out_for_delivery' | 'delivered'
+      nextStatus: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
     ) => {
       if (!enterpriseId) return;
       setBusyId(orderId);
@@ -560,7 +646,21 @@ export function OnlineOrderListView() {
   const notFound = !loading && dataFiltered.length === 0;
 
   return (
-    <DashboardContent maxWidth={viewMode === 'kanban' ? false : 'lg'}>
+    <DashboardContent
+      maxWidth={viewMode === 'kanban' ? false : 'lg'}
+      sx={
+        viewMode === 'kanban' && columnFixed
+          ? {
+              flex: '1 1 0',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: { lg: 'hidden' },
+              pb: 0,
+              height: { lg: 'calc(100vh - var(--layout-header-desktop-height, 72px))' },
+            }
+          : undefined
+      }
+    >
       <CustomBreadcrumbs
         heading={t('onlineOrders.heading')}
         links={[
@@ -615,9 +715,12 @@ export function OnlineOrderListView() {
           title={t('common.noEnterprise', { defaultValue: 'Nenhuma empresa vinculada' })}
         />
       ) : viewMode === 'kanban' ? (
-        <Stack spacing={2.5}>
+        <Stack
+          spacing={2.5}
+          sx={columnFixed ? { flex: '1 1 auto', minHeight: 0 } : undefined}
+        >
           {/* Compact Operational Control Bar */}
-          <Card sx={{ p: 2 }}>
+          <Card sx={{ p: 2, flexShrink: 0 }}>
             <Stack
               direction={{ xs: 'column', lg: 'row' }}
               spacing={2}
@@ -726,9 +829,34 @@ export function OnlineOrderListView() {
                     },
                   }}
                 >
-                  <Tab value="today" label={t('onlineOrders.kanban.periodToday')} />
-                  <Tab value="7d" label={t('onlineOrders.kanban.period7d')} />
-                  <Tab value="all" label={t('onlineOrders.kanban.periodAll')} />
+                  <Tab
+                    value="today"
+                    label={t('onlineOrders.kanban.periodToday')}
+                    iconPosition="end"
+                    icon={
+                      <Label
+                        variant={kanbanPeriod === 'today' ? 'filled' : 'soft'}
+                        color="primary"
+                        sx={{ ml: 0.5, height: 20, minWidth: 20, px: 0.6 }}
+                      >
+                        {todayCount}
+                      </Label>
+                    }
+                  />
+                  <Tab
+                    value="scheduled"
+                    label={t('onlineOrders.kanban.periodScheduled')}
+                    iconPosition="end"
+                    icon={
+                      <Label
+                        variant={kanbanPeriod === 'scheduled' ? 'filled' : 'soft'}
+                        color="info"
+                        sx={{ ml: 0.5, height: 20, minWidth: 20, px: 0.6 }}
+                      >
+                        {scheduledCount}
+                      </Label>
+                    }
+                  />
                 </CustomTabs>
               </Stack>
 
@@ -770,20 +898,30 @@ export function OnlineOrderListView() {
           </Card>
 
           {/* Kanban Board */}
-          <OnlineOrderKanbanBoard
-            orders={kanbanOrders}
-            loading={loading}
-            columnFixed={columnFixed}
-            estimatedMinutes={estimatedMinutes}
-            nowMs={nowMs}
-            busyId={busyId}
-            optimisticMap={optimisticMap}
-            onOpenDetails={(order) => setSelectedOrderId(order.id)}
-            onAccept={handleAccept}
-            onRequestReject={(order) => setRejectTarget(order)}
-            onChangeStatus={handleChangeStatus}
-            onPrintReceipt={handlePrintReceipt}
-          />
+          <Box
+            sx={
+              columnFixed
+                ? { flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }
+                : undefined
+            }
+          >
+            <OnlineOrderKanbanBoard
+              orders={kanbanOrders}
+              loading={loading}
+              columnFixed={columnFixed}
+              estimatedMinutes={estimatedMinutes}
+              nowMs={nowMs}
+              busyId={busyId}
+              optimisticMap={optimisticMap}
+              bellMuted={bellMuted}
+              onToggleBellMute={handleToggleBellMute}
+              onOpenDetails={(order) => setSelectedOrderId(order.id)}
+              onAccept={handleAccept}
+              onRequestReject={(order) => setRejectTarget(order)}
+              onChangeStatus={handleChangeStatus}
+              onPrintReceipt={handlePrintReceipt}
+            />
+          </Box>
         </Stack>
       ) : (
         <Card>

@@ -57,12 +57,14 @@ type Props = {
   nowMs: number;
   busyId: string | null;
   optimisticMap: Record<string, OnlineOrderFulfillmentStatus>;
+  bellMuted: boolean;
+  onToggleBellMute: () => void;
   onOpenDetails: (order: OnlineOrder) => void;
   onAccept: (orderId: string) => void;
   onRequestReject: (order: OnlineOrder) => void;
   onChangeStatus: (
     orderId: string,
-    next: 'preparing' | 'out_for_delivery' | 'delivered'
+    next: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
   ) => void;
   onPrintReceipt: (order: OnlineOrder) => void;
 };
@@ -75,6 +77,8 @@ export function OnlineOrderKanbanBoard({
   nowMs,
   busyId,
   optimisticMap,
+  bellMuted,
+  onToggleBellMute,
   onOpenDetails,
   onAccept,
   onRequestReject,
@@ -172,37 +176,64 @@ export function OnlineOrderKanbanBoard({
 
   if (loading) {
     return (
-      <Stack
-        direction="row"
-        alignItems="flex-start"
-        sx={{ ...BOARD_CSS_VARS, gap: 'var(--column-gap)', overflowX: 'auto', pb: 2 }}
+      <Box
+        sx={{
+          ...BOARD_CSS_VARS,
+          width: '100%',
+          ...(columnFixed && { flex: '1 1 auto', minHeight: 0, height: '100%' }),
+          overflowX: { xs: 'auto', lg: 'hidden' },
+          pb: 2,
+        }}
       >
-        {KANBAN_COLUMNS.map((col, idx) => (
-          <Paper
-            key={col.id}
-            variant="outlined"
-            sx={{
-              p: 2,
-              flexShrink: 0,
-              width: 'var(--column-width)',
-              borderRadius: 'var(--column-radius)',
-              bgcolor: 'background.neutral',
-              [stylesMode.dark]: { bgcolor: 'grey.800' },
-            }}
-          >
-            <Stack spacing={1.5}>
-              <Skeleton animation="wave" variant="rounded" height={34} />
-              <Skeleton animation="wave" variant="rounded" height={156} />
-              {idx % 2 === 0 && <Skeleton animation="wave" variant="rounded" height={140} />}
-            </Stack>
-          </Paper>
-        ))}
-      </Stack>
+        <Box
+          sx={{
+            display: { xs: 'flex', lg: 'grid' },
+            gridTemplateColumns: { lg: 'repeat(4, minmax(0, 1fr))' },
+            gap: 'var(--column-gap)',
+            alignItems: 'stretch',
+            ...(columnFixed && { height: '100%', minHeight: 0 }),
+          }}
+        >
+          {KANBAN_COLUMNS.map((col, idx) => (
+            <Paper
+              key={col.id}
+              variant="outlined"
+              sx={{
+                p: 2,
+                flexShrink: 0,
+                width: { xs: 'var(--column-width)', lg: '100%' },
+                minWidth: 0,
+                borderRadius: 'var(--column-radius)',
+                bgcolor: 'background.neutral',
+                [stylesMode.dark]: { bgcolor: 'grey.800' },
+              }}
+            >
+              <Stack spacing={1.5}>
+                <Skeleton animation="wave" variant="rounded" height={34} />
+                <Skeleton animation="wave" variant="rounded" height={156} />
+                {idx % 2 === 0 && <Skeleton animation="wave" variant="rounded" height={140} />}
+              </Stack>
+            </Paper>
+          ))}
+        </Box>
+      </Box>
     );
   }
 
   return (
-    <Box sx={{ ...BOARD_CSS_VARS, width: '100%' }}>
+    <Box
+      sx={{
+        ...BOARD_CSS_VARS,
+        width: '100%',
+        ...(columnFixed && {
+          flex: '1 1 auto',
+          minHeight: 0,
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+        }),
+      }}
+    >
       <DndContext
         id="dnd-online-orders-kanban"
         sensors={sensors}
@@ -216,43 +247,54 @@ export function OnlineOrderKanbanBoard({
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
       >
-        <Stack
-          direction="row"
-          alignItems="stretch"
+        <Box
           sx={{
-            gap: 'var(--column-gap)',
-            overflowX: 'auto',
+            flex: '1 1 auto',
+            minHeight: 0,
+            ...(columnFixed && { height: '100%' }),
+            overflowX: { xs: 'auto', lg: 'hidden' },
             pb: 2,
-            minHeight: columnFixed ? { md: 'calc(100vh - 250px)' } : 420,
           }}
         >
-          {KANBAN_COLUMNS.map((col) => {
-            const isDropBlocked = Boolean(
-              activeOrder &&
-                overColumnId === col.id &&
-                !resolveKanbanTransition(activeOrder, col.id).allowed &&
-                activeOrderColumn !== col.id
-            );
+          <Box
+            sx={{
+              display: { xs: 'flex', lg: 'grid' },
+              gridTemplateColumns: { lg: 'repeat(4, minmax(0, 1fr))' },
+              gap: 'var(--column-gap)',
+              alignItems: columnFixed ? 'stretch' : 'flex-start',
+              ...(columnFixed ? { height: '100%', minHeight: 0 } : { minHeight: 420 }),
+            }}
+          >
+            {KANBAN_COLUMNS.map((col) => {
+              const isDropBlocked = Boolean(
+                activeOrder &&
+                  overColumnId === col.id &&
+                  !resolveKanbanTransition(activeOrder, col.id).allowed &&
+                  activeOrderColumn !== col.id
+              );
 
-            return (
-              <OnlineOrderKanbanColumn
-                key={col.id}
-                column={col}
-                orders={grouped[col.id]}
-                columnFixed={columnFixed}
-                estimatedMinutes={estimatedMinutes}
-                nowMs={nowMs}
-                busyId={busyId}
-                isDropBlocked={isDropBlocked}
-                onOpenDetails={onOpenDetails}
-                onAccept={onAccept}
-                onRequestReject={onRequestReject}
-                onChangeStatus={onChangeStatus}
-                onPrintReceipt={onPrintReceipt}
-              />
-            );
-          })}
-        </Stack>
+              return (
+                <OnlineOrderKanbanColumn
+                  key={col.id}
+                  column={col}
+                  orders={grouped[col.id]}
+                  columnFixed={columnFixed}
+                  estimatedMinutes={estimatedMinutes}
+                  nowMs={nowMs}
+                  busyId={busyId}
+                  isDropBlocked={isDropBlocked}
+                  bellMuted={col.id === 'pending' ? bellMuted : undefined}
+                  onToggleBellMute={col.id === 'pending' ? onToggleBellMute : undefined}
+                  onOpenDetails={onOpenDetails}
+                  onAccept={onAccept}
+                  onRequestReject={onRequestReject}
+                  onChangeStatus={onChangeStatus}
+                  onPrintReceipt={onPrintReceipt}
+                />
+              );
+            })}
+          </Box>
+        </Box>
 
         <DragOverlay dropAnimation={{ duration: 180, easing: 'ease' }}>
           {activeOrder && activeOrderColumn ? (

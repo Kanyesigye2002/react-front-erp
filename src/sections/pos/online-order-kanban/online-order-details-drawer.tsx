@@ -38,8 +38,9 @@ import {
   getOrderSlaInfo,
   getOrderColumnId,
   buildOrderJourney,
-  getNextKanbanColumn,
+  getNextKanbanStatus,
   buildWhatsappPhoneUrl,
+  formatScheduledForLabel,
 } from './online-order-kanban-utils';
 
 // ----------------------------------------------------------------------
@@ -62,7 +63,7 @@ type Props = {
   onRequestReject: (order: OnlineOrder) => void;
   onChangeStatus: (
     orderId: string,
-    next: 'preparing' | 'out_for_delivery' | 'delivered'
+    next: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
   ) => void;
   onPrintReceipt: (order: OnlineOrder) => void;
   onSaveInternalNotes: (orderId: string, notes: string) => Promise<void>;
@@ -108,7 +109,8 @@ export function OnlineOrderDetailsDrawer({
   const badge = getFulfillmentLabel(order.fulfillmentStatus, order.deliveryType);
   const sla = getOrderSlaInfo(order, estimatedMinutes, nowMs);
   const currentCol = getOrderColumnId(order);
-  const nextCol = currentCol ? getNextKanbanColumn(currentCol) : null;
+  const nextStatus = currentCol ? getNextKanbanStatus(order, currentCol) : null;
+  const scheduledLabel = formatScheduledForLabel(order.scheduledFor);
   const waUrl = buildWhatsappPhoneUrl(
     order.customerPhone,
     `Olá ${order.customerName}! Sobre o seu pedido ${order.code}:`
@@ -128,28 +130,30 @@ export function OnlineOrderDetailsDrawer({
     order.paymentChannel === 'online' && order.paymentStatus === 'awaiting_confirmation';
 
   const getNextActionLabel = () => {
-    if (!nextCol) return null;
-    if (nextCol === 'preparing' && order.status === 'pending') {
+    if (!nextStatus || !currentCol) return null;
+    if (currentCol === 'pending') {
       return isAwaitingOnlinePix
         ? 'Confirmar PIX e Aceitar'
         : t('onlineOrders.kanban.actions.accept');
     }
-    if (nextCol === 'preparing') return t('onlineOrders.kanban.actions.startPreparing');
-    if (nextCol === 'out_for_delivery') {
+    if (currentCol === 'preparing') {
+      return t('onlineOrders.kanban.actions.markReady');
+    }
+    if (currentCol === 'ready') {
       return order.deliveryType === 'delivery'
         ? t('onlineOrders.kanban.actions.dispatchDelivery')
-        : t('onlineOrders.kanban.actions.readyPickup');
+        : t('onlineOrders.kanban.actions.finishPickup');
     }
     return t('onlineOrders.kanban.actions.finish');
   };
 
   const handlePrimaryAdvance = () => {
-    if (!nextCol) return;
-    if (order.status === 'pending' && nextCol === 'preparing') {
+    if (!nextStatus) return;
+    if (order.status === 'pending' && nextStatus === 'preparing') {
       onAccept(order.id);
       return;
     }
-    onChangeStatus(order.id, nextCol);
+    onChangeStatus(order.id, nextStatus);
   };
 
   const slaColor = sla.isFinished
@@ -356,6 +360,18 @@ export function OnlineOrderDetailsDrawer({
               </Stack>
             </Stack>
 
+            {scheduledLabel && (
+              <Box>
+                <Label
+                  variant="soft"
+                  color="info"
+                  startIcon={<Iconify icon="solar:calendar-mark-bold" width={15} />}
+                >
+                  Agendado: {scheduledLabel}
+                </Label>
+              </Box>
+            )}
+
             {order.deliveryType === 'delivery' && order.customerAddress && (
               <Box
                 sx={{
@@ -515,12 +531,12 @@ export function OnlineOrderDetailsDrawer({
       {/* Footer Actions */}
       <Divider />
       <Stack spacing={1.25} sx={{ p: 2 }}>
-        {nextCol && (
+        {nextStatus && (
           <LoadingButton
             fullWidth
             size="large"
             variant="contained"
-            color={nextCol === 'delivered' ? 'success' : 'primary'}
+            color={nextStatus === 'delivered' ? 'success' : 'primary'}
             loading={busy}
             onClick={handlePrimaryAdvance}
           >

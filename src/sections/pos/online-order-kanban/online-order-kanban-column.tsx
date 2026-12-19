@@ -5,6 +5,8 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
+import Tooltip from '@mui/material/Tooltip';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { styled, useTheme } from '@mui/material/styles';
 
@@ -49,12 +51,14 @@ type Props = {
   nowMs: number;
   busyId: string | null;
   isDropBlocked?: boolean;
+  bellMuted?: boolean;
+  onToggleBellMute?: () => void;
   onOpenDetails: (order: OnlineOrder) => void;
   onAccept: (orderId: string) => void;
   onRequestReject: (order: OnlineOrder) => void;
   onChangeStatus: (
     orderId: string,
-    next: 'preparing' | 'out_for_delivery' | 'delivered'
+    next: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
   ) => void;
   onPrintReceipt: (order: OnlineOrder) => void;
 };
@@ -67,6 +71,8 @@ export function OnlineOrderKanbanColumn({
   nowMs,
   busyId,
   isDropBlocked,
+  bellMuted,
+  onToggleBellMute,
   onOpenDetails,
   onAccept,
   onRequestReject,
@@ -90,6 +96,14 @@ export function OnlineOrderKanbanColumn({
       ref={setNodeRef}
       spacing={2}
       sx={{
+        width: { xs: 'var(--column-width, 300px)', lg: '100%' },
+        minWidth: 0,
+        ...(columnFixed && {
+          height: '100%',
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        }),
         ...(isOver &&
           !isDropBlocked && {
             borderColor: paletteColor.main,
@@ -103,7 +117,7 @@ export function OnlineOrderKanbanColumn({
         ...(column.id === 'pending' &&
           orders.length > 0 &&
           !isOver && {
-            borderColor: varAlpha(theme.vars.palette.warning.mainChannel, 0.36),
+            borderColor: varAlpha(paletteColor.mainChannel, 0.36),
           }),
       }}
     >
@@ -136,13 +150,41 @@ export function OnlineOrderKanbanColumn({
           </Box>
         </Stack>
 
-        <Label
-          variant={orders.length > 0 ? 'filled' : 'soft'}
-          color={column.color}
-          sx={{ minWidth: 26, height: 24, borderRadius: 1.5 }}
-        >
-          {orders.length}
-        </Label>
+        <Stack direction="row" alignItems="center" spacing={0.5} sx={{ flexShrink: 0 }}>
+          {column.id === 'pending' && onToggleBellMute && (
+            <Tooltip
+              title={
+                bellMuted
+                  ? t('onlineOrders.kanban.bellUnmute')
+                  : t('onlineOrders.kanban.bellMute')
+              }
+            >
+              <IconButton
+                size="small"
+                color={bellMuted ? 'default' : 'error'}
+                onClick={onToggleBellMute}
+                aria-label={
+                  bellMuted
+                    ? t('onlineOrders.kanban.bellUnmute')
+                    : t('onlineOrders.kanban.bellMute')
+                }
+              >
+                <Iconify
+                  icon={bellMuted ? 'solar:volume-cross-bold' : 'solar:volume-loud-bold'}
+                  width={18}
+                />
+              </IconButton>
+            </Tooltip>
+          )}
+
+          <Label
+            variant={orders.length > 0 ? 'filled' : 'soft'}
+            color={column.color}
+            sx={{ minWidth: 26, height: 24, borderRadius: 1.5 }}
+          >
+            {orders.length}
+          </Label>
+        </Stack>
       </Stack>
 
       {/* Cards List */}
@@ -153,14 +195,15 @@ export function OnlineOrderKanbanColumn({
             m: 0,
             p: 0,
             listStyle: 'none',
-            minHeight: 140,
+            minHeight: columnFixed ? 0 : 140,
             display: 'flex',
             flexDirection: 'column',
             gap: 'var(--item-gap, 12px)',
             ...(columnFixed && {
               ...hideScrollY,
               flex: '1 1 auto',
-              maxHeight: { md: 'calc(100vh - 340px)' },
+              minHeight: 0,
+              overflowY: 'auto',
             }),
           }}
         >

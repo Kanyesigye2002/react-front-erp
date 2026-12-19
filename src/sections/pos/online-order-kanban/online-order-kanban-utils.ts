@@ -97,21 +97,6 @@ export function resolveKanbanTransition(
   };
 }
 
-export function getNextKanbanColumn(
-  columnId: KanbanColumnId
-): Exclude<KanbanColumnId, 'pending'> | null {
-  switch (columnId) {
-    case 'pending':
-      return 'preparing';
-    case 'preparing':
-      return 'ready';
-    case 'ready':
-      return 'out_for_delivery';
-    default:
-      return null;
-  }
-}
-
 export function getNextKanbanStatus(
   order: OnlineOrder,
   columnId: KanbanColumnId
@@ -128,6 +113,28 @@ export function getNextKanbanStatus(
     default:
       return null;
   }
+}
+
+export function formatScheduledForLabel(scheduledFor?: string, now: Date = new Date()): string | null {
+  if (!scheduledFor) return null;
+  const date = new Date(scheduledFor);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+
+  const isSameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+
+  if (isSameDay) {
+    return `Hoje ${hh}:${mm}`;
+  }
+
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mo = String(date.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mo} ${hh}:${mm}`;
 }
 
 export function isScheduledFutureOrder(order: OnlineOrder, now: Date = new Date()): boolean {
