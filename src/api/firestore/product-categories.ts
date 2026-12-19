@@ -184,37 +184,55 @@ export async function deleteProductCategory(enterpriseId: string, id: string): P
   await deleteDoc(categoryRef(enterpriseId, id));
 }
 
-export async function ensureExistingProductCategories(
+const inFlightEnsureByEnterprise = new Map<string, Promise<ProductCategory[]>>();
+
+export function ensureExistingProductCategories(
   enterpriseId: string,
   candidateNames: string[]
 ): Promise<ProductCategory[]> {
-  const existing = await listProductCategories(enterpriseId);
-  const existingNames = new Set(existing.map((cat) => cat.name.trim().toLowerCase()));
-  const nextOrder = existing.reduce((max, cat) => Math.max(max, cat.sortOrder), -1) + 1;
+  const existingPromise = inFlightEnsureByEnterprise.get(enterpriseId);
+  if (existingPromise) {
+    return existingPromise;
+  }
 
-  const missingNames: string[] = [];
-  candidateNames.forEach((rawName) => {
-    const trimmed = rawName.trim();
-    if (!trimmed) return;
-    const normalized = trimmed.toLowerCase();
-    if (existingNames.has(normalized)) return;
-    existingNames.add(normalized);
-    missingNames.push(trimmed);
+  const run = (async () => {
+    const existing = await listProductCategories(enterpriseId);
+    const existingNames = new Set(existing.map((cat) => cat.name.trim().toLowerCase()));
+    const nextOrder = existing.reduce((max, cat) => Math.max(max, cat.sortOrder), -1) + 1;
+
+    const missingNames: string[] = [];
+    candidateNames.forEach((rawName) => {
+      const trimmed = rawName.trim();
+      if (!trimmed) return;
+      const normalized = trimmed.toLowerCase();
+      if (existingNames.has(normalized)) return;
+      existingNames.add(normalized);
+      missingNames.push(trimmed);
+    });
+
+    if (missingNames.length === 0) {
+      return existing;
+    }
+
+    const createdList = await Promise.all(
+      missingNames.map((name, index) =>
+        createProductCategory(enterpriseId, {
+          name,
+          model: 'standard',
+          deliveryStatus: 'active',
+          allowPromotion: true,
+          requireAdvanceScheduling: false,
+          restrictHours: false,
+          sortOrder: nextOrder + index,
+        })
+      )
+    );
+
+    return sortCategories([...existing, ...createdList]);
+  })().finally(() => {
+    inFlightEnsureByEnterprise.delete(enterpriseId);
   });
 
-  const createdList = await Promise.all(
-    missingNames.map((name, index) =>
-      createProductCategory(enterpriseId, {
-        name,
-        model: 'standard',
-        deliveryStatus: 'active',
-        allowPromotion: true,
-        requireAdvanceScheduling: false,
-        restrictHours: false,
-        sortOrder: nextOrder + index,
-      })
-    )
-  );
-
-  return sortCategories([...existing, ...createdList]);
+  inFlightEnsureByEnterprise.set(enterpriseId, run);
+  return run;
 }

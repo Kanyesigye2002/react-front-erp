@@ -78,31 +78,31 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
   const [deleting, setDeleting] = useState(false);
 
   const lastTriggerRef = useRef(createTrigger);
-  const syncedEnterpriseRef = useRef<string | null>(null);
-  const productsRef = useRef(products);
-  productsRef.current = products;
+
+  const productCategoryNames = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          products
+            .map((product) => product.category?.trim())
+            .filter((value): value is string => Boolean(value))
+        )
+      ).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [products]
+  );
 
   useEffect(() => {
     if (!enterpriseId) {
-      syncedEnterpriseRef.current = null;
       setCategories([]);
       setLoading(false);
-      return;
+      return undefined;
     }
 
-    if (syncedEnterpriseRef.current === enterpriseId) {
-      return;
-    }
-
-    syncedEnterpriseRef.current = enterpriseId;
     let active = true;
 
     const loadAndSync = async () => {
       setLoading(true);
       try {
-        const productCategoryNames = productsRef.current
-          .map((product) => product.category)
-          .filter((value): value is string => Boolean(value && value.trim()));
         const candidateNames = [...productCategoryNames, ...DEFAULT_PRODUCT_CATEGORIES];
         const synced = await ensureExistingProductCategories(enterpriseId, candidateNames);
         if (active) {
@@ -123,11 +123,10 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
 
     loadAndSync();
 
-    // eslint-disable-next-line consistent-return
     return () => {
       active = false;
     };
-  }, [enterpriseId]);
+  }, [enterpriseId, productCategoryNames]);
 
   const handleOpenCreate = useCallback(() => {
     setEditingCategory(null);
