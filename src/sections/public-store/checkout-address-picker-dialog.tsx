@@ -32,7 +32,11 @@ import type { SavedCustomerAddress } from './public-customer-profile';
 
 // ----------------------------------------------------------------------
 
-export type CheckoutAddressDraft = Omit<SavedCustomerAddress, 'id'> & { id?: string };
+export type CheckoutAddressDraft = Omit<SavedCustomerAddress, 'id'> & {
+  id?: string;
+  lat?: number;
+  lng?: number;
+};
 
 type Props = {
   open: boolean;
@@ -213,6 +217,8 @@ export function CheckoutAddressPickerDialog({
             city: a.city || a.town || a.village || a.municipality || prev.city,
             state: mapBrazilStateToUf(a.state) || prev.state,
             cep: a.postcode ? formatCep(a.postcode) : prev.cep,
+            lat,
+            lng,
           }));
         } catch {
           setGeoError('Não foi possível obter o endereço automaticamente. Preencha manualmente.');

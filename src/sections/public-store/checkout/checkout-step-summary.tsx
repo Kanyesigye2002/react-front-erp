@@ -21,6 +21,7 @@ import type { SavedCustomerAddress } from '../public-customer-profile';
 
 export type CheckoutStepSummaryProps = {
   store: PublicStorefront;
+  isTableMode?: boolean;
   lines: PublicCartLine[];
   deliveryType: 'pickup' | 'delivery';
   selectedAddress: SavedCustomerAddress | null;
@@ -35,7 +36,7 @@ export type CheckoutStepSummaryProps = {
   subtotal: number;
   deliveryFee: number;
   total: number;
-  onGoToStep: (step: 0 | 1 | 2) => void;
+  onGoToStep: (step: 0 | 1 | 2, sectionKey?: string) => void;
 };
 
 function formatScheduledLabel(iso?: string): string {
@@ -65,6 +66,7 @@ function formatStoreAddress(store: PublicStorefront): string {
 
 export function CheckoutStepSummary({
   store,
+  isTableMode = false,
   lines,
   deliveryType,
   selectedAddress,
@@ -81,8 +83,9 @@ export function CheckoutStepSummary({
   total,
   onGoToStep,
 }: CheckoutStepSummaryProps) {
-  const addressText =
-    deliveryType === 'delivery'
+  const addressText = isTableMode
+    ? fallbackAddressLine || 'Mesa'
+    : deliveryType === 'delivery'
       ? selectedAddress
         ? formatSavedAddressLine(selectedAddress)
         : fallbackAddressLine || 'Endereço não informado'
@@ -108,8 +111,12 @@ export function CheckoutStepSummary({
   }> = [
     {
       key: 'delivery',
-      icon: deliveryType === 'delivery' ? 'solar:map-point-bold-duotone' : 'solar:shop-bold-duotone',
-      title: deliveryType === 'delivery' ? 'Entrega' : 'Retirada',
+      icon: isTableMode
+        ? 'solar:plate-bold-duotone'
+        : deliveryType === 'delivery'
+          ? 'solar:map-point-bold-duotone'
+          : 'solar:shop-bold-duotone',
+      title: isTableMode ? 'Mesa' : deliveryType === 'delivery' ? 'Entrega' : 'Retirada',
       value: addressText,
       step: 1,
     },
@@ -177,7 +184,7 @@ export function CheckoutStepSummary({
                 size="small"
                 variant="text"
                 color="primary"
-                onClick={() => onGoToStep(row.step)}
+                onClick={() => onGoToStep(row.step, row.key)}
                 sx={{ flexShrink: 0, minWidth: 'auto', px: 1, fontWeight: 600 }}
               >
                 Alterar

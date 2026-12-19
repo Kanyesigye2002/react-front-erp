@@ -409,13 +409,13 @@ export function OnlineOrderListView() {
 
   // Orders for Kanban (Hoje vs Agendado active orders)
   const todayOrders = useMemo(
-    () => filterOrdersByKanbanPeriod(baseFiltered, 'today'),
-    [baseFiltered]
+    () => filterOrdersByKanbanPeriod(baseFiltered, 'today', new Date(nowMs)),
+    [baseFiltered, nowMs]
   );
 
   const scheduledOrders = useMemo(
-    () => filterOrdersByKanbanPeriod(baseFiltered, 'scheduled'),
-    [baseFiltered]
+    () => filterOrdersByKanbanPeriod(baseFiltered, 'scheduled', new Date(nowMs)),
+    [baseFiltered, nowMs]
   );
 
   const todayCount = todayOrders.length;

@@ -1,5 +1,7 @@
 import type { PublicStorefront } from 'src/api/firestore/online-orders';
 
+import { useState, useEffect } from 'react';
+
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import Chip from '@mui/material/Chip';
@@ -32,6 +34,7 @@ import type {
 export type CheckoutStepDeliveryProps = {
   store: PublicStorefront;
   isVerifiedCustomer: boolean;
+  showCustomerInfo?: boolean;
   customerName: string;
   customerPhone: string;
   lookingUpCustomer: boolean;
@@ -77,6 +80,7 @@ function formatStorePickupAddress(store: PublicStorefront): string {
 export function CheckoutStepDelivery({
   store,
   isVerifiedCustomer,
+  showCustomerInfo = false,
   customerName,
   customerPhone,
   lookingUpCustomer,
@@ -107,11 +111,22 @@ export function CheckoutStepDelivery({
 }: CheckoutStepDeliveryProps) {
   const bothModesEnabled = store.acceptDelivery && store.acceptPickup;
   const storePickupAddress = formatStorePickupAddress(store);
+  const needsCustomerName = !customerName.trim() || Boolean(formErrors.customerName);
+  const [keepCustomerInfoOpen, setKeepCustomerInfoOpen] = useState(() => needsCustomerName);
+
+  useEffect(() => {
+    if (needsCustomerName) {
+      setKeepCustomerInfoOpen(true);
+    }
+  }, [needsCustomerName]);
+
+  const shouldShowCustomerInfo =
+    showCustomerInfo || !isVerifiedCustomer || needsCustomerName || keepCustomerInfoOpen;
 
   return (
     <Stack spacing={2.5}>
-      {/* Identificação do cliente (somente se não verificado) */}
-      {!isVerifiedCustomer && (
+      {/* Identificação do cliente (quando não verificado, sem nome ou em edição) */}
+      {shouldShowCustomerInfo && (
         <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: 2 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
             Suas informações

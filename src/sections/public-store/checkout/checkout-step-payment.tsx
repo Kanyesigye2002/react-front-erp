@@ -25,6 +25,7 @@ import { PAYMENT_METHOD_CONFIG } from '../public-store-helpers';
 
 export type CheckoutStepPaymentProps = {
   store: PublicStorefront;
+  isTableMode?: boolean;
   paymentChannel: 'online' | 'on_delivery';
   paymentMethod: OnlinePayOnDeliveryMethod;
   onSelectPayment: (channel: 'online' | 'on_delivery', method: OnlinePayOnDeliveryMethod) => void;
@@ -42,6 +43,7 @@ function parseCashChange(raw: string): number {
 
 export function CheckoutStepPayment({
   store,
+  isTableMode = false,
   paymentChannel,
   paymentMethod,
   onSelectPayment,
@@ -49,7 +51,7 @@ export function CheckoutStepPayment({
   onChangeCashChangeFor,
   total,
 }: CheckoutStepPaymentProps) {
-  const hasOnlinePix = Boolean(store.acceptOnlinePix && store.pixKey);
+  const hasOnlinePix = Boolean(!isTableMode && store.acceptOnlinePix && store.pixKey);
   const onDeliveryMethods = store.paymentMethodsOnDelivery ?? [];
 
   const parsedChange = parseCashChange(cashChangeFor);

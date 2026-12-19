@@ -100,6 +100,7 @@ export function PublicCheckoutView() {
 
   // Stepper state
   const [activeStep, setActiveStep] = useState<0 | 1 | 2 | 3>(0);
+  const [editingCustomerInfo, setEditingCustomerInfo] = useState(false);
 
   // Auth & modal state
   const [phoneVerifyOpen, setPhoneVerifyOpen] = useState(false);
@@ -862,6 +863,7 @@ export function PublicCheckoutView() {
       }
 
       setSchedulingError(null);
+      setEditingCustomerInfo(false);
       setActiveStep(2);
       return;
     }
@@ -1122,7 +1124,8 @@ export function PublicCheckoutView() {
               ) : (
                 <CheckoutStepDelivery
                   store={store}
-                  isVerifiedCustomer={Boolean(verifiedCustomer)}
+                  isVerifiedCustomer={Boolean(verifiedCustomer && customerName.trim())}
+                  showCustomerInfo={editingCustomerInfo}
                   customerName={customerName}
                   customerPhone={customerPhone}
                   lookingUpCustomer={lookingUpCustomer}
@@ -1165,6 +1168,7 @@ export function PublicCheckoutView() {
             {activeStep === 2 && (
               <CheckoutStepPayment
                 store={store}
+                isTableMode={isTableMode}
                 paymentChannel={paymentChannel}
                 paymentMethod={paymentMethod}
                 onSelectPayment={(channel, method) => {
@@ -1180,6 +1184,7 @@ export function PublicCheckoutView() {
             {activeStep === 3 && (
               <CheckoutStepSummary
                 store={store}
+                isTableMode={isTableMode}
                 lines={cart.lines}
                 deliveryType={deliveryType}
                 selectedAddress={isTableMode ? null : selectedSavedAddress}
@@ -1198,7 +1203,12 @@ export function PublicCheckoutView() {
                 subtotal={cart.subtotal}
                 deliveryFee={deliveryFee}
                 total={total}
-                onGoToStep={(step) => setActiveStep(step)}
+                onGoToStep={(step, sectionKey) => {
+                  if (sectionKey === 'customer') {
+                    setEditingCustomerInfo(true);
+                  }
+                  setActiveStep(step);
+                }}
               />
             )}
           </Box>
@@ -1359,6 +1369,18 @@ export function PublicCheckoutView() {
               return exists ? prev.map((a) => (a.id === newAddr.id ? newAddr : a)) : [newAddr, ...prev];
             });
             applySavedAddressToForm(newAddr);
+          }
+
+          if (typeof draft.lat === 'number' && typeof draft.lng === 'number') {
+            setAddressCoords({ lat: draft.lat, lng: draft.lng });
+            lastGeocodedQueryRef.current = buildAddressSearchQuery({
+              street: normalizedDraft.street,
+              number: normalizedDraft.number,
+              neighborhood: normalizedDraft.neighborhood,
+              city: normalizedDraft.city,
+              state: normalizedDraft.state,
+              cep: normalizedDraft.cep,
+            });
           }
 
           setEditingAddress(null);
