@@ -318,7 +318,6 @@ export function OrderTicketConfigCard({ enterprise, enterpriseId, canEdit }: Pro
             >
               <TextField
                 select
-                size="small"
                 label={t('orderTicket.config.paperWidth', { defaultValue: 'Largura da bobina' })}
                 value={config.paperWidth}
                 disabled={!canEdit}
@@ -335,7 +334,6 @@ export function OrderTicketConfigCard({ enterprise, enterpriseId, canEdit }: Pro
 
               <TextField
                 select
-                size="small"
                 label={t('orderTicket.config.defaultPrintMode', {
                   defaultValue: 'Padrão ao imprimir / aceitar pedido',
                 })}
@@ -546,7 +544,6 @@ export function OrderTicketConfigCard({ enterprise, enterpriseId, canEdit }: Pro
                         {secId === 'footer' && (
                           <Stack spacing={1.5} sx={{ pt: 0.5 }}>
                             <TextField
-                              size="small"
                               fullWidth
                               multiline
                               rows={2}
@@ -560,7 +557,6 @@ export function OrderTicketConfigCard({ enterprise, enterpriseId, canEdit }: Pro
                             />
                             {currentProfile.sections.footer.showWhatsappPromo && (
                               <TextField
-                                size="small"
                                 fullWidth
                                 label="Texto de divulgação WhatsApp / Cardápio"
                                 value={currentProfile.sections.footer.whatsappPromoText}
@@ -580,7 +576,6 @@ export function OrderTicketConfigCard({ enterprise, enterpriseId, canEdit }: Pro
                         {secId === 'qr' && (
                           <TextField
                             select
-                            size="small"
                             fullWidth
                             label="Destino do QR Code"
                             value={currentProfile.sections.qr.qrMode}

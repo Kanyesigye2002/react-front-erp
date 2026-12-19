@@ -241,7 +241,7 @@ export function AccountChangePasswordForm() {
 
   return (
     <>
-      <Stack spacing={3} sx={{ mx: 'auto', width: 1, maxWidth: { xs: 720, xl: 880 } }}>
+      <Stack spacing={3} sx={{ width: 1 }}>
         {/* Card 1: Contas vinculadas (E-mail/Senha + Google) */}
         <Card>
           <CardHeader

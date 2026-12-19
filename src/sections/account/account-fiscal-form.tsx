@@ -351,7 +351,7 @@ export function AccountFiscalForm() {
   return (
     <>
       <Form methods={methods} onSubmit={onSubmit}>
-      <Stack spacing={3} sx={{ mx: 'auto', maxWidth: { xs: 720, xl: 880 } }}>
+      <Stack spacing={3} sx={{ width: 1 }}>
         <Card>
           <CardHeader
             title={t('account.fiscalReceiptTitle')}
@@ -685,7 +685,7 @@ export function AccountFiscalForm() {
       </Stack>
     </Form>
 
-      <Box sx={{ mt: 3, mx: 'auto', maxWidth: { xs: 720, lg: 1080 } }}>
+      <Box sx={{ mt: 3, width: 1 }}>
         <OrderTicketConfigCard
           enterprise={enterpriseDoc}
           enterpriseId={enterpriseId}

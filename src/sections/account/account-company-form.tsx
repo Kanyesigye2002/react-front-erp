@@ -216,7 +216,7 @@ export function AccountCompanyForm() {
 
   return (
     <Form methods={methods} onSubmit={onSubmit}>
-      <Stack spacing={3} sx={{ mx: 'auto', maxWidth: { xs: 720, xl: 880 } }}>
+      <Stack spacing={3} sx={{ width: 1 }}>
         <Card>
           <CardHeader
             title={t('account.companyDataTitle')}

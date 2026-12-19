@@ -197,7 +197,6 @@ export function WhatsappAiAssistantCard({
               />
 
               <TextField
-                size="small"
                 label="Nome do atendente"
                 value={value.assistantName}
                 disabled={!canEdit}
@@ -221,7 +220,6 @@ export function WhatsappAiAssistantCard({
             >
               <TextField
                 select
-                size="small"
                 label="Estilo de resposta"
                 value={value.responseStyle}
                 disabled={!canEdit}
@@ -235,7 +233,6 @@ export function WhatsappAiAssistantCard({
 
               <TextField
                 select
-                size="small"
                 label="Tom"
                 value={value.tone}
                 disabled={!canEdit}
@@ -248,7 +245,6 @@ export function WhatsappAiAssistantCard({
 
               <TextField
                 select
-                size="small"
                 label="Emojis nas mensagens"
                 value={value.emojiUsage}
                 disabled={!canEdit}
@@ -304,7 +300,6 @@ export function WhatsappAiAssistantCard({
             >
               <TextField
                 select
-                size="small"
                 label="Quando o cliente quer pedir"
                 value={value.orderAction}
                 disabled={!canEdit}
@@ -318,7 +313,6 @@ export function WhatsappAiAssistantCard({
 
               <TextField
                 select
-                size="small"
                 label="Quando o link do cardápio vai"
                 value={value.catalogLinkMode}
                 disabled={!canEdit}
@@ -337,7 +331,6 @@ export function WhatsappAiAssistantCard({
 
               <TextField
                 select
-                size="small"
                 label="Chamar alguém se o cliente insistir"
                 value={value.humanHandoffMode}
                 disabled={!canEdit}
@@ -355,7 +348,6 @@ export function WhatsappAiAssistantCard({
 
               <TextField
                 select
-                size="small"
                 label="Pausa da IA após transferir p/ humano"
                 value={value.handoffPauseMinutes}
                 disabled={!canEdit || value.humanHandoffMode === 'never'}
@@ -371,7 +363,6 @@ export function WhatsappAiAssistantCard({
 
             <TextField
               fullWidth
-              size="small"
               label="Mensagem fixa de abertura (opcional)"
               placeholder="Ex.: Olá! Sou a assistente virtual da loja, como posso ajudar hoje?"
               value={value.fixedOpeningMessage}

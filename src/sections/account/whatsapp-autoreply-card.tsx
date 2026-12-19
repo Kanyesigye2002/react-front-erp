@@ -113,7 +113,6 @@ export function WhatsappAutoReplyCard({
           >
             <TextField
               select
-              size="small"
               label={t('whatsappAttendance.autoReply.cooldownLabel', {
                 defaultValue: 'Intervalo mínimo por cliente',
               })}

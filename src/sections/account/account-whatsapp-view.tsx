@@ -392,7 +392,7 @@ export function AccountWhatsappView() {
 
   if (loading) {
     return (
-      <Stack spacing={3} sx={{ mx: 'auto', width: 1, maxWidth: { xs: 720, lg: 1080 } }}>
+      <Stack spacing={3} sx={{ width: 1 }}>
         <Card sx={{ p: 3 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
             <Box sx={{ flex: 1 }}>
@@ -434,9 +434,7 @@ export function AccountWhatsappView() {
       <Card
         sx={{
           p: { xs: 3, sm: 5 },
-          mx: 'auto',
           width: 1,
-          maxWidth: { xs: 720, lg: 1080 },
         }}
       >
         <Stack spacing={1.5} alignItems="center" sx={{ textAlign: 'center' }}>
@@ -470,7 +468,7 @@ export function AccountWhatsappView() {
   const isConnecting = status?.state === 'connecting';
 
   return (
-    <Stack spacing={3} sx={{ mx: 'auto', width: 1, maxWidth: { xs: 720, lg: 1080 } }}>
+    <Stack spacing={3} sx={{ width: 1 }}>
       {!canEdit && (
         <Alert severity="info">
           Visualização somente leitura. Apenas o administrador da empresa ou da plataforma possui
