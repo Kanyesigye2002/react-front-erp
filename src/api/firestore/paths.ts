@@ -12,6 +12,8 @@ export type EnterpriseCollectionName =
   | 'suppliers'
   | 'customers'
   | 'products'
+  | 'productCategories'
+  | 'complementGroups'
   | 'members'
   | 'batches'
   | 'processingOrders'

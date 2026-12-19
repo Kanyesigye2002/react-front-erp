@@ -162,6 +162,20 @@ service cloud.firestore {
       allow write: if erpHasPerm(enterpriseId, 'products');
     }
 
+    match /enterprises/{enterpriseId}/productCategories/{id} {
+      allow read: if erpHasPerm(enterpriseId, 'products')
+        || erpHasPerm(enterpriseId, 'pos')
+        || erpHasPerm(enterpriseId, 'tables');
+      allow write: if erpHasPerm(enterpriseId, 'products');
+    }
+
+    match /enterprises/{enterpriseId}/complementGroups/{id} {
+      allow read: if erpHasPerm(enterpriseId, 'products')
+        || erpHasPerm(enterpriseId, 'pos')
+        || erpHasPerm(enterpriseId, 'tables');
+      allow write: if erpHasPerm(enterpriseId, 'products');
+    }
+
     match /enterprises/{enterpriseId}/suppliers/{id} {
       allow read, write: if erpHasPerm(enterpriseId, 'suppliers');
     }
