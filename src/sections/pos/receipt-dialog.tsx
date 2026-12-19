@@ -17,6 +17,7 @@ import MenuItem from '@mui/material/MenuItem';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import InputLabel from '@mui/material/InputLabel';
+import LoadingButton from '@mui/lab/LoadingButton';
 import FormControl from '@mui/material/FormControl';
 import DialogContent from '@mui/material/DialogContent';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -41,6 +42,8 @@ type Props = {
   sale: Sale;
   enterprise?: Enterprise | null;
   onOpenEmail?: () => void;
+  onIssueNfce?: () => Promise<void>;
+  issuingNfce?: boolean;
   initialPdfView?: boolean;
   autoPrint?: boolean;
   onAutoPrintDone?: () => void;
@@ -52,6 +55,8 @@ export function ReceiptDialog({
   sale,
   enterprise,
   onOpenEmail,
+  onIssueNfce,
+  issuingNfce,
   initialPdfView,
   autoPrint,
   onAutoPrintDone,
@@ -364,6 +369,23 @@ export function ReceiptDialog({
                 <MenuItem value="a5">📄 Recibo A5 (Meia A4)</MenuItem>
               </Select>
             </FormControl>
+
+            {/* Issue NFC-e directly when not authorized yet */}
+            {onIssueNfce &&
+              sale.status === 'completed' &&
+              sale.nfceStatus !== 'authorized' &&
+              sale.nfceStatus !== 'cancelled' && (
+                <LoadingButton
+                  variant="contained"
+                  color="warning"
+                  size="medium"
+                  loading={Boolean(issuingNfce)}
+                  startIcon={<Iconify icon="solar:document-add-bold" />}
+                  onClick={onIssueNfce}
+                >
+                  Emitir NFC-e
+                </LoadingButton>
+              )}
 
             {/* Print Direct */}
             <Button
