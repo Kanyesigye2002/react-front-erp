@@ -229,6 +229,88 @@ function computeEffectiveProductPrice(product) {
   };
 }
 
+function sanitizeComplementGroup(id, raw) {
+  if (!raw || typeof raw !== 'object' || raw.active === false) return null;
+
+  const options = Array.isArray(raw.options)
+    ? raw.options
+        .filter(
+          (opt) =>
+            opt &&
+            typeof opt === 'object' &&
+            opt.active !== false &&
+            String(opt.id || '').trim() !== '' &&
+            String(opt.name || '').trim() !== ''
+        )
+        .map((opt) => {
+          const item = {
+            id: String(opt.id).trim(),
+            name: String(opt.name).trim(),
+            price: Math.max(0, roundMoney(Number(opt.price || 0))),
+            active: true,
+          };
+          if (opt.description != null && String(opt.description).trim() !== '') {
+            item.description = String(opt.description).trim();
+          }
+          if (opt.imageUrl != null && String(opt.imageUrl).trim() !== '') {
+            item.imageUrl = String(opt.imageUrl).trim();
+          }
+          return item;
+        })
+    : [];
+
+  if (options.length === 0) return null;
+
+  const required = raw.required === true;
+  const allowMultiple = raw.allowMultiple === true;
+  let minSelections;
+  let maxSelections;
+  let allowRepeat;
+
+  if (!allowMultiple) {
+    maxSelections = 1;
+    allowRepeat = false;
+    minSelections = required ? 1 : 0;
+  } else {
+    maxSelections = Math.max(1, Math.floor(Number(raw.maxSelections) || 1));
+    const rawMin = Math.floor(Number(raw.minSelections) || 0);
+    const clampedMin = Math.min(rawMin, maxSelections);
+    minSelections = required ? Math.max(1, clampedMin) : Math.max(0, clampedMin);
+    allowRepeat = raw.allowRepeat === true;
+  }
+
+  const pricingMode = raw.pricingMode === 'same_price' ? 'same_price' : 'per_option';
+  const uniformPrice = Math.max(0, roundMoney(Number(raw.uniformPrice || 0)));
+  const productIds = Array.isArray(raw.productIds)
+    ? raw.productIds.map((pid) => String(pid || '').trim()).filter(Boolean)
+    : [];
+  const sortOrder = Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : 0;
+
+  return {
+    id: String(id),
+    name: String(raw.name || '').trim(),
+    active: true,
+    pricingMode,
+    uniformPrice,
+    required,
+    allowMultiple,
+    minSelections,
+    maxSelections,
+    allowRepeat,
+    options,
+    productIds,
+    sortOrder,
+  };
+}
+
+async function loadActiveComplementGroups(enterpriseId) {
+  const snap = await db().collection(`enterprises/${enterpriseId}/complementGroups`).get();
+  return snap.docs
+    .map((d) => sanitizeComplementGroup(d.id, d.data() || {}))
+    .filter(Boolean)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
 function normalizeStoreSlug(raw) {
   return String(raw || '')
     .normalize('NFD')
@@ -405,7 +487,10 @@ async function pickFifoBatch(enterpriseId, productId, neededQty) {
 exports.getPublicStorefront = onCall(async (request) => {
   const slug = normalizeStoreSlug(request.data?.slug);
   const ctx = await loadStoreContextBySlug(slug);
-  const productsSnap = await db().collection(`enterprises/${ctx.enterpriseId}/products`).get();
+  const [productsSnap, complementGroups] = await Promise.all([
+    db().collection(`enterprises/${ctx.enterpriseId}/products`).get(),
+    loadActiveComplementGroups(ctx.enterpriseId),
+  ]);
   const products = productsSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter(
@@ -491,6 +576,7 @@ exports.getPublicStorefront = onCall(async (request) => {
       zipCode: String(ctx.enterprise.zipCode || ''),
     },
     products,
+    complementGroups,
   };
 });
 
@@ -586,6 +672,8 @@ exports.placeOnlineOrder = onCall(LOW_CPU_CALLABLE_OPTS, async (request) => {
 
   const deliveryFee = deliveryType === 'delivery' ? Number(deliveryQuote.fee || 0) : 0;
 
+  const activeComplementGroups = await loadActiveComplementGroups(ctx.enterpriseId);
+
   const validatedItems = [];
   for (const line of rawItems) {
     const productId = String(line.productId || '');
@@ -605,9 +693,79 @@ exports.placeOnlineOrder = onCall(LOW_CPU_CALLABLE_OPTS, async (request) => {
     ) {
       throw new HttpsError('failed-precondition', 'product_unavailable');
     }
-    const { effectivePrice: serverPrice } = computeEffectiveProductPrice(product);
+    const { effectivePrice: resolvedBasePrice } = computeEffectiveProductPrice(product);
+
+    const linkedGroups = activeComplementGroups.filter(
+      (g) => Array.isArray(g.productIds) && g.productIds.includes(productId) && g.options.length > 0
+    );
+    const rawComplements = Array.isArray(line.complements) ? line.complements : [];
+    const requestedByGroup = new Map();
+    for (const c of rawComplements) {
+      if (!c || typeof c !== 'object') continue;
+      const gId = String(c.groupId || '').trim();
+      const oId = String(c.optionId || '').trim();
+      const cQty = Math.floor(Number(c.qty || 0));
+      if (!gId || !oId || cQty <= 0) continue;
+      if (!requestedByGroup.has(gId)) requestedByGroup.set(gId, new Map());
+      const optMap = requestedByGroup.get(gId);
+      optMap.set(oId, (optMap.get(oId) || 0) + cQty);
+    }
+
+    const selectedComplements = [];
+    for (const group of linkedGroups) {
+      const requestedOpts = requestedByGroup.get(group.id) || new Map();
+      const effectiveMin = group.required
+        ? Math.max(1, group.minSelections)
+        : Math.max(0, group.minSelections);
+      const effectiveMax = group.allowMultiple ? Math.max(1, group.maxSelections) : 1;
+
+      let totalSelected = 0;
+      for (const option of group.options) {
+        const optQty = requestedOpts.get(option.id) || 0;
+        if (optQty <= 0) continue;
+        if (!group.allowRepeat && optQty > 1) {
+          throw new HttpsError(
+            'invalid-argument',
+            `Não é permitido repetir opções no complemento "${group.name}".`
+          );
+        }
+        totalSelected += optQty;
+        const optionUnitPrice =
+          group.pricingMode === 'same_price'
+            ? Math.max(0, roundMoney(Number(group.uniformPrice || 0)))
+            : Math.max(0, roundMoney(Number(option.price || 0)));
+        selectedComplements.push({
+          groupId: group.id,
+          groupName: group.name,
+          optionId: option.id,
+          optionName: option.name,
+          qty: optQty,
+          unitPrice: optionUnitPrice,
+        });
+      }
+
+      if (totalSelected < effectiveMin) {
+        throw new HttpsError(
+          'invalid-argument',
+          `Selecione pelo menos ${effectiveMin} opção(ões) em "${group.name}".`
+        );
+      }
+      if (totalSelected > effectiveMax) {
+        throw new HttpsError(
+          'invalid-argument',
+          `Selecione no máximo ${effectiveMax} opção(ões) em "${group.name}".`
+        );
+      }
+    }
+
+    const baseUnitPrice = resolvedBasePrice;
+    const complementsTotal = roundMoney(
+      selectedComplements.reduce((sum, c) => sum + c.unitPrice * c.qty, 0)
+    );
+    const unitPrice = roundMoney(baseUnitPrice + complementsTotal);
+
     const clientPrice = Number(line.unitPrice);
-    if (Number.isFinite(clientPrice) && Math.abs(clientPrice - serverPrice) > 0.009) {
+    if (Number.isFinite(clientPrice) && Math.abs(clientPrice - unitPrice) > 0.009) {
       throw new HttpsError('failed-precondition', 'price_changed');
     }
     const itemObj = {
@@ -616,9 +774,13 @@ exports.placeOnlineOrder = onCall(LOW_CPU_CALLABLE_OPTS, async (request) => {
       productSku: String(product.sku || ''),
       unit: String(product.unit || 'un'),
       qty,
-      unitPrice: serverPrice,
-      lineTotal: roundMoney(qty * serverPrice),
+      baseUnitPrice,
+      unitPrice,
+      lineTotal: roundMoney(unitPrice * qty),
     };
+    if (selectedComplements.length > 0) {
+      itemObj.complements = selectedComplements;
+    }
     if (line.notes != null && String(line.notes).trim() !== '') {
       itemObj.notes = String(line.notes).trim();
     }
@@ -1214,7 +1376,15 @@ function mapPublicOrderSummary(id, data, enterprise) {
       store.pixMerchantCity != null
         ? String(store.pixMerchantCity)
         : String(enterprise.city || 'BRASIL'),
-    items: Array.isArray(data.items) ? data.items : [],
+    items: Array.isArray(data.items)
+      ? data.items.map((item) => ({
+          ...item,
+          ...(typeof item?.baseUnitPrice === 'number' ? { baseUnitPrice: item.baseUnitPrice } : {}),
+          ...(Array.isArray(item?.complements) && item.complements.length > 0
+            ? { complements: item.complements }
+            : {}),
+        }))
+      : [],
     subtotal: Number(data.subtotal || 0),
     total: Number(data.total || 0),
     notes: data.notes != null ? String(data.notes) : undefined,

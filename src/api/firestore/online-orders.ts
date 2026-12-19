@@ -1,5 +1,9 @@
 import type { Unsubscribe } from 'firebase/firestore';
 import type { DeliveryAreaConfig } from 'src/sections/online-store/delivery-area-domain';
+import type {
+  ComplementGroup,
+  SelectedProductComplement,
+} from 'src/sections/inventory/product/complement-rules';
 
 import { httpsCallable } from 'firebase/functions';
 import {
@@ -25,11 +29,15 @@ import type {
 // ----------------------------------------------------------------------
 
 export type {
+  ComplementGroup,
   OnlineStoreConfig,
   LoyaltyRewardType,
   OnlineStoreLoyaltyConfig,
+  SelectedProductComplement,
   OnlinePayOnDeliveryMethod,
 };
+
+export type PublicStorefrontComplementGroup = Omit<ComplementGroup, 'createdAt' | 'updatedAt'>;
 
 export type OnlineOrderStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled';
 
@@ -49,8 +57,10 @@ export type OnlineOrderItem = {
   productSku: string;
   unit: string;
   qty: number;
+  baseUnitPrice?: number;
   unitPrice: number;
   lineTotal: number;
+  complements?: SelectedProductComplement[];
   notes?: string;
 };
 
@@ -158,6 +168,7 @@ export type PublicStorefront = {
     zipCode?: string;
   };
   products: PublicStorefrontProduct[];
+  complementGroups?: PublicStorefrontComplementGroup[];
 };
 
 export type PlaceOnlineOrderInput = {
@@ -166,6 +177,7 @@ export type PlaceOnlineOrderInput = {
     productId: string;
     qty: number;
     unitPrice: number;
+    complements?: Array<{ groupId: string; optionId: string; qty: number }>;
     notes?: string;
   }>;
   customerName: string;
@@ -241,14 +253,34 @@ function optStr(val: unknown): string | undefined {
 }
 
 function mapOnlineOrderItem(raw: Record<string, unknown>): OnlineOrderItem {
+  const rawComplements = Array.isArray(raw.complements) ? raw.complements : [];
+  const complements: SelectedProductComplement[] = rawComplements
+    .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+    .map((c) => ({
+      groupId: String(c.groupId ?? ''),
+      groupName: String(c.groupName ?? ''),
+      optionId: String(c.optionId ?? ''),
+      optionName: String(c.optionName ?? ''),
+      qty: Number(c.qty ?? 0),
+      unitPrice: Number(c.unitPrice ?? 0),
+    }))
+    .filter((c) => c.qty > 0 && c.optionId !== '');
+
+  const baseUnitPrice =
+    typeof raw.baseUnitPrice === 'number' && Number.isFinite(raw.baseUnitPrice)
+      ? raw.baseUnitPrice
+      : undefined;
+
   return {
     productId: String(raw.productId ?? ''),
     productName: String(raw.productName ?? ''),
     productSku: String(raw.productSku ?? ''),
     unit: String(raw.unit ?? 'un'),
     qty: Number(raw.qty ?? 0),
+    ...(baseUnitPrice !== undefined ? { baseUnitPrice } : {}),
     unitPrice: Number(raw.unitPrice ?? 0),
     lineTotal: Number(raw.lineTotal ?? 0),
+    ...(complements.length > 0 ? { complements } : {}),
     notes: optStr(raw.notes),
   };
 }
