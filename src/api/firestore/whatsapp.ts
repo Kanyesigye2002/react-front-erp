@@ -446,6 +446,43 @@ export function simulateWhatsappAssistantCf(payload: {
   );
 }
 
+export type AiPlatformProvider = 'gemini' | 'openai';
+
+export type AiPlatformStatus = {
+  provider: AiPlatformProvider;
+  model: string;
+  effectiveModel: string;
+  apiKeyConfigured: boolean;
+  inboundWebhookUrl: string;
+  storefrontBaseUrl: string;
+};
+
+export function getAiPlatformStatusCf(): Promise<AiPlatformStatus> {
+  return call<Record<string, never>, AiPlatformStatus>('getAiPlatformStatus', {});
+}
+
+export function updateAiPlatformConfigCf(input: {
+  provider: AiPlatformProvider;
+  model?: string;
+  apiKey?: string;
+  inboundWebhookUrl?: string;
+  storefrontBaseUrl?: string;
+}): Promise<AiPlatformStatus> {
+  return call<typeof input, AiPlatformStatus>('updateAiPlatformConfig', input);
+}
+
+export function testAiPlatformConnectionCf(): Promise<{
+  ok: boolean;
+  provider: string;
+  model: string;
+  replyPreview: string;
+}> {
+  return call<
+    Record<string, never>,
+    { ok: boolean; provider: string; model: string; replyPreview: string }
+  >('testAiPlatformConnection', {});
+}
+
 export function enableWhatsappAttendanceWebhookCf(
   enterpriseId: string,
   webhookUrl?: string

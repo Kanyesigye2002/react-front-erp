@@ -17,6 +17,7 @@ const {
 const {
   isAiProviderConfigured,
   generateLlmCompletion,
+  getDefaultModelForProvider,
 } = require('./ai-provider');
 
 const {
@@ -399,6 +400,186 @@ handlers.updateEvolutionPlatformConfig = async (request) => {
 };
 
 // ----------------------------------------------------------------------
+// Cloud Functions — Platform Admin (Configuração Global IA WhatsApp)
+// ----------------------------------------------------------------------
+
+let _aiPlatformCache = null;
+const AI_PLATFORM_CACHE_TTL_MS = 60 * 1000;
+
+async function loadAiPlatformConfig({ bypassCache = false } = {}) {
+  if (
+    !bypassCache &&
+    _aiPlatformCache &&
+    Date.now() - _aiPlatformCache.loadedAt < AI_PLATFORM_CACHE_TTL_MS
+  ) {
+    return _aiPlatformCache.config;
+  }
+
+  let data = {};
+  try {
+    const snap = await db().doc('platformSecrets/aiAssistant').get();
+    if (snap.exists) data = snap.data() || {};
+  } catch (err) {
+    console.warn('loadAiPlatformConfig Firestore read warning:', err?.message);
+  }
+
+  const rawProvider = String(data.provider || process.env.AI_PROVIDER || 'gemini')
+    .trim()
+    .toLowerCase();
+  const provider = rawProvider === 'openai' ? 'openai' : 'gemini';
+  const apiKey = String(
+    data.apiKey ||
+      process.env.AI_API_KEY ||
+      (provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY) ||
+      ''
+  ).trim();
+  const model = String(data.model || process.env.AI_MODEL || '').trim();
+  const inboundWebhookUrl = String(
+    data.inboundWebhookUrl || process.env.WHATSAPP_INBOUND_WEBHOOK_URL || ''
+  ).trim();
+  const storefrontBaseUrl = String(
+    data.storefrontBaseUrl || process.env.PUBLIC_STOREFRONT_BASE_URL || 'https://app.ds3i.com.br'
+  )
+    .trim()
+    .replace(/\/+$/, '');
+
+  const config = {
+    provider,
+    apiKey,
+    model,
+    effectiveModel: model || getDefaultModelForProvider(provider),
+    apiKeyConfigured: Boolean(apiKey),
+    inboundWebhookUrl,
+    storefrontBaseUrl,
+  };
+
+  _aiPlatformCache = { loadedAt: Date.now(), config };
+  return config;
+}
+
+handlers.getAiPlatformStatus = async (request) => {
+  assertPlatformAdmin(request);
+  const cfg = await loadAiPlatformConfig({ bypassCache: true });
+  return {
+    provider: cfg.provider,
+    model: cfg.model,
+    effectiveModel: cfg.effectiveModel,
+    apiKeyConfigured: cfg.apiKeyConfigured,
+    inboundWebhookUrl: cfg.inboundWebhookUrl,
+    storefrontBaseUrl: cfg.storefrontBaseUrl,
+  };
+};
+
+handlers.updateAiPlatformConfig = async (request) => {
+  assertPlatformAdmin(request);
+  const rawProvider = String(request.data?.provider || 'gemini')
+    .trim()
+    .toLowerCase();
+  const provider = rawProvider === 'openai' ? 'openai' : 'gemini';
+  const model = typeof request.data?.model === 'string' ? request.data.model.trim().slice(0, 80) : '';
+  const apiKeyInput =
+    typeof request.data?.apiKey === 'string' ? request.data.apiKey.trim() : '';
+  const inboundWebhookUrl =
+    typeof request.data?.inboundWebhookUrl === 'string'
+      ? request.data.inboundWebhookUrl.trim()
+      : '';
+  const storefrontBaseUrl =
+    typeof request.data?.storefrontBaseUrl === 'string'
+      ? request.data.storefrontBaseUrl.trim().replace(/\/+$/, '')
+      : '';
+
+  if (inboundWebhookUrl && !/^https?:\/\/.+/i.test(inboundWebhookUrl)) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Informe uma URL válida (http:// ou https://) para o Webhook de Atendimento.'
+    );
+  }
+  if (storefrontBaseUrl && !/^https?:\/\/.+/i.test(storefrontBaseUrl)) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Informe uma URL válida (http:// ou https://) para o domínio do Cardápio Online.'
+    );
+  }
+
+  const secretRef = db().doc('platformSecrets/aiAssistant');
+  const existingSnap = await secretRef.get();
+  const existing = existingSnap.exists ? existingSnap.data() || {} : {};
+  const finalApiKey = apiKeyInput || String(existing.apiKey || '');
+
+  const timestamp = nowIso();
+  await Promise.all([
+    secretRef.set(
+      {
+        provider,
+        model,
+        apiKey: finalApiKey,
+        inboundWebhookUrl,
+        storefrontBaseUrl,
+        updatedAt: timestamp,
+      },
+      { merge: true }
+    ),
+    db()
+      .doc('platformSettings/aiAssistant')
+      .set(
+        {
+          provider,
+          model,
+          effectiveModel: model || getDefaultModelForProvider(provider),
+          apiKeyConfigured: Boolean(finalApiKey),
+          inboundWebhookUrl,
+          storefrontBaseUrl,
+          updatedAt: timestamp,
+        },
+        { merge: true }
+      ),
+  ]);
+
+  _aiPlatformCache = null;
+
+  return {
+    provider,
+    model,
+    effectiveModel: model || getDefaultModelForProvider(provider),
+    apiKeyConfigured: Boolean(finalApiKey),
+    inboundWebhookUrl,
+    storefrontBaseUrl,
+  };
+};
+
+handlers.testAiPlatformConnection = async (request) => {
+  assertPlatformAdmin(request);
+  const cfg = await loadAiPlatformConfig({ bypassCache: true });
+  if (!cfg.apiKeyConfigured) {
+    throw new HttpsError(
+      'failed-precondition',
+      'Salve primeiro uma API Key (Gemini ou OpenAI) antes de testar a conexão.'
+    );
+  }
+
+  try {
+    const completion = await generateLlmCompletion({
+      systemPrompt: 'Você é um verificador de saúde. Responda em uma frase curta em Português.',
+      messages: [{ role: 'user', content: 'Responda apenas: Conexão com IA ativa!' }],
+      temperature: 0,
+      maxTokens: 40,
+      providerOverride: cfg,
+    });
+    return {
+      ok: true,
+      provider: completion.provider,
+      model: completion.model,
+      replyPreview: completion.text.slice(0, 160),
+    };
+  } catch (err) {
+    throw new HttpsError(
+      'internal',
+      `Falha ao conectar em ${cfg.provider} (${cfg.effectiveModel}): ${err.message}`
+    );
+  }
+};
+
+// ----------------------------------------------------------------------
 // Cloud Functions — Tenant Ultra (Instância, QR Code, Config & Logs)
 // ----------------------------------------------------------------------
 
@@ -573,7 +754,8 @@ handlers.getEnterpriseWhatsappStatus = async (request) => {
   const aiAssistant = normalizeAiAssistantConfig(wa.aiAssistant);
   const storeName = String(enterprise.tradeName || enterprise.name || '');
   const storeSlug = String(enterprise.onlineStore?.slug || '');
-  const inboundWebhookUrl = String(process.env.WHATSAPP_INBOUND_WEBHOOK_URL || '').trim();
+  const aiPlatform = await loadAiPlatformConfig();
+  const inboundWebhookUrl = aiPlatform.inboundWebhookUrl;
 
   if (!eligible || !wa.instanceName) {
     return {
@@ -591,7 +773,7 @@ handlers.getEnterpriseWhatsappStatus = async (request) => {
       storeName,
       storeSlug,
       inboundWebhookUrl,
-      aiProviderConfigured: isAiProviderConfigured(),
+      aiProviderConfigured: aiPlatform.apiKeyConfigured,
     };
   }
 
@@ -653,7 +835,7 @@ handlers.getEnterpriseWhatsappStatus = async (request) => {
     storeName,
     storeSlug,
     inboundWebhookUrl,
-    aiProviderConfigured: isAiProviderConfigured(),
+    aiProviderConfigured: aiPlatform.apiKeyConfigured,
   };
 };
 
@@ -1008,8 +1190,9 @@ async function loadStoreContext(enterpriseId, { bypassCache = false } = {}) {
   const onlineStore = ent.onlineStore || {};
   const storeName = String(ent.tradeName || ent.name || 'Nossa Loja');
   const slug = String(onlineStore.slug || '').trim();
+  const aiPlatform = await loadAiPlatformConfig();
   const baseStorefront = String(
-    process.env.PUBLIC_STOREFRONT_BASE_URL || 'https://app.ds3i.com.br'
+    aiPlatform.storefrontBaseUrl || process.env.PUBLIC_STOREFRONT_BASE_URL || 'https://app.ds3i.com.br'
   ).replace(/\/+$/, '');
   const catalogUrl = slug ? `${baseStorefront}/p/${slug}` : '';
 
@@ -1090,12 +1273,13 @@ handlers.simulateWhatsappAssistant = async (request) => {
     };
   }
 
-  if (!isAiProviderConfigured()) {
+  const aiPlatform = await loadAiPlatformConfig();
+  if (!isAiProviderConfigured(aiPlatform)) {
     return {
       reply: buildDeterministicFallbackReply(storeContext, autoReplyConfig, message),
       usedFallback: true,
       fallbackReason:
-        'AI_API_KEY não configurada nas Cloud Functions. Exibindo prévia determinística baseada no catálogo real da loja.',
+        'Chave de IA não configurada na plataforma (Platform Admin > IA da Plataforma). Exibindo prévia determinística baseada no catálogo real da loja.',
       handoffTriggered: false,
       provider: 'fallback',
       model: 'deterministic',
@@ -1109,6 +1293,7 @@ handlers.simulateWhatsappAssistant = async (request) => {
       messages: [...history, { role: 'user', content: message }],
       temperature: aiConfig.tone === 'professional' ? 0.25 : 0.45,
       maxTokens: 320,
+      providerOverride: aiPlatform,
     });
     return {
       reply: completion.text,
@@ -1135,13 +1320,17 @@ handlers.enableWhatsappAttendanceWebhook = async (request) => {
   if (!enterpriseId) throw new HttpsError('invalid-argument', 'enterpriseId required');
   assertTenantAdmin(request, enterpriseId);
 
+  const aiPlatform = await loadAiPlatformConfig();
   const inboundUrl = String(
-    request.data?.webhookUrl || process.env.WHATSAPP_INBOUND_WEBHOOK_URL || ''
+    request.data?.webhookUrl ||
+      aiPlatform.inboundWebhookUrl ||
+      process.env.WHATSAPP_INBOUND_WEBHOOK_URL ||
+      ''
   ).trim();
   if (!inboundUrl || !/^https?:\/\/.+/i.test(inboundUrl)) {
     throw new HttpsError(
       'failed-precondition',
-      'WHATSAPP_INBOUND_WEBHOOK_URL não está configurada nas Cloud Functions.'
+      'Configure a URL do Webhook de Atendimento (whatsappInboundWebhook) no painel IA da Plataforma.'
     );
   }
 
@@ -1340,15 +1529,17 @@ async function handleEvolutionInboundWebhook(req, res) {
         ? session.messages.filter((m) => m?.at && Date.parse(m.at) >= staleCutoff).slice(-6)
         : [];
 
+      const aiPlatform = await loadAiPlatformConfig();
       let replyText = '';
       try {
-        if (isAiProviderConfigured()) {
+        if (isAiProviderConfigured(aiPlatform)) {
           const systemPrompt = buildSystemPrompt(storeContext, aiAssistant);
           const completion = await generateLlmCompletion({
             systemPrompt,
             messages: [...prevMessages, { role: 'user', content: inbound.text }],
             temperature: aiAssistant.tone === 'professional' ? 0.25 : 0.45,
             maxTokens: 320,
+            providerOverride: aiPlatform,
           });
           replyText = completion.text;
         } else {

@@ -4,24 +4,32 @@
 
 const DEFAULT_TIMEOUT_MS = 15000;
 
-function getProviderConfig() {
-  const provider = String(process.env.AI_PROVIDER || 'gemini')
-    .trim()
-    .toLowerCase();
-  const apiKey = String(
-    process.env.AI_API_KEY ||
-      (provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY) ||
-      ''
-  ).trim();
-  const model = String(
-    process.env.AI_MODEL || (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash')
-  ).trim();
-
-  return { provider, apiKey, model };
+function getDefaultModelForProvider(provider) {
+  return provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash';
 }
 
-function isAiProviderConfigured() {
-  const { apiKey } = getProviderConfig();
+function getProviderConfig(override = null) {
+  const provider = String(override?.provider || process.env.AI_PROVIDER || 'gemini')
+    .trim()
+    .toLowerCase();
+  const normalizedProvider = provider === 'openai' ? 'openai' : 'gemini';
+
+  const apiKey = String(
+    override?.apiKey ||
+      process.env.AI_API_KEY ||
+      (normalizedProvider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY) ||
+      ''
+  ).trim();
+
+  const model = String(
+    override?.model || process.env.AI_MODEL || getDefaultModelForProvider(normalizedProvider)
+  ).trim();
+
+  return { provider: normalizedProvider, apiKey, model };
+}
+
+function isAiProviderConfigured(override = null) {
+  const { apiKey } = getProviderConfig(override);
   return Boolean(apiKey);
 }
 
@@ -106,8 +114,9 @@ async function generateLlmCompletion({
   temperature = 0.4,
   maxTokens = 320,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  providerOverride = null,
 }) {
-  const { provider, apiKey, model } = getProviderConfig();
+  const { provider, apiKey, model } = getProviderConfig(providerOverride);
   if (!apiKey) {
     throw new Error('AI_API_KEY is not configured');
   }
@@ -145,4 +154,5 @@ module.exports = {
   getProviderConfig,
   isAiProviderConfigured,
   generateLlmCompletion,
+  getDefaultModelForProvider,
 };

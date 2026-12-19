@@ -162,9 +162,9 @@ export function WhatsappAiAssistantCard({
           <Stack spacing={2.5}>
             {aiProviderConfigured === false && (
               <Alert severity="warning">
-                Chave <code>AI_API_KEY</code> ainda não configurada em <code>functions/.env</code>.
-                Você já pode configurar a personalidade e testar o simulador (em modo prévia
-                determinística do catálogo).
+                Chave de IA ainda não configurada na plataforma (Platform Admin → Configurações de
+                Cobrança → IA da Plataforma). Você já pode ajustar a personalidade e testar o
+                simulador em modo prévia determinística do catálogo.
               </Alert>
             )}
 
