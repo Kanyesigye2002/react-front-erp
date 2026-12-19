@@ -1,5 +1,5 @@
-import type { ReceiptModelType } from 'src/api/firestore/platform';
 import type { SefazCertStatusResult } from 'src/api/firestore/nfce';
+import type { Enterprise, ReceiptModelType } from 'src/api/firestore/platform';
 
 import { z as zod } from 'zod';
 import { useForm } from 'react-hook-form';
@@ -38,6 +38,8 @@ import { Iconify } from 'src/components/iconify';
 import { Form, Field } from 'src/components/hook-form';
 
 import { useAuthContext } from 'src/auth/hooks';
+
+import { OrderTicketConfigCard } from './order-ticket-config-card';
 
 // ----------------------------------------------------------------------
 
@@ -100,6 +102,7 @@ export function AccountFiscalForm() {
   const enterpriseId = user?.enterpriseId as string | undefined;
 
   const [loading, setLoading] = useState(true);
+  const [enterpriseDoc, setEnterpriseDoc] = useState<Enterprise | null>(null);
   const [hasFiscalSecrets, setHasFiscalSecrets] = useState(false);
   const [savedEnvironment, setSavedEnvironment] = useState<'homologation' | 'production'>(
     'homologation'
@@ -195,6 +198,7 @@ export function AccountFiscalForm() {
     getEnterprise(enterpriseId)
       .then((data) => {
         if (!alive || !data) return;
+        setEnterpriseDoc(data);
         setHasFiscalSecrets(Boolean(data.hasFiscalSecrets));
         setSavedEnvironment(data.nfceEnvironment || 'homologation');
         setSavedProvider(data.fiscalIssuerProvider || 'sefaz-simulator');
@@ -345,7 +349,8 @@ export function AccountFiscalForm() {
   }
 
   return (
-    <Form methods={methods} onSubmit={onSubmit}>
+    <>
+      <Form methods={methods} onSubmit={onSubmit}>
       <Stack spacing={3} sx={{ mx: 'auto', maxWidth: { xs: 720, xl: 880 } }}>
         <Card>
           <CardHeader
@@ -679,5 +684,14 @@ export function AccountFiscalForm() {
         )}
       </Stack>
     </Form>
+
+      <Box sx={{ mt: 3, mx: 'auto', maxWidth: { xs: 720, lg: 1080 } }}>
+        <OrderTicketConfigCard
+          enterprise={enterpriseDoc}
+          enterpriseId={enterpriseId}
+          canEdit={canEdit}
+        />
+      </Box>
+    </>
   );
 }
