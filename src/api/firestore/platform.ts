@@ -1,4 +1,5 @@
 import type { TenantRole } from 'src/auth/firebase-claims';
+import type { OrderTicketConfig } from 'src/sections/pos/order-ticket/order-ticket-config';
 import type {
   DeliveryAreaConfig,
   DeliveryRadiusTier,
@@ -128,6 +129,7 @@ export type Enterprise = {
   receiptDefaultModel?: ReceiptModelType;
   receiptShowLogo?: boolean;
   receiptBold?: boolean;
+  orderTicketConfig?: OrderTicketConfig;
   // Taxas de Pagamento (Maquininha) e Entrega (DRE)
   defaultDeliveryFee?: number;
   passPaymentFeesToCustomer?: boolean;
@@ -347,6 +349,10 @@ function mapEnterprise(id: string, data: Record<string, unknown>): Enterprise {
         : '58mm',
     receiptShowLogo: data.receiptShowLogo !== false,
     receiptBold: data.receiptBold !== false,
+    orderTicketConfig:
+      data.orderTicketConfig && typeof data.orderTicketConfig === 'object'
+        ? (data.orderTicketConfig as OrderTicketConfig)
+        : undefined,
     defaultDeliveryFee:
       data.defaultDeliveryFee != null ? Number(data.defaultDeliveryFee) : 0,
     passPaymentFeesToCustomer: Boolean(data.passPaymentFeesToCustomer),
@@ -631,6 +637,7 @@ export async function updateEnterpriseSettings(
   data: Partial<EnterpriseAddressInput> & {
     name?: string;
     uiSettings?: EnterpriseUiSettings;
+    orderTicketConfig?: OrderTicketConfig;
     billingAddressSameAsCompany?: boolean;
     billingAddress?: Enterprise['billingAddress'];
   }
