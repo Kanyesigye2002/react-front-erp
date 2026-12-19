@@ -98,6 +98,8 @@ export function savePublicCustomerProfile(
           `onlineStore:customerAddress:${slug}`,
           formatSavedAddressLine(def)
         );
+      } else {
+        window.localStorage.removeItem(`onlineStore:customerAddress:${slug}`);
       }
     } catch {
       // ignore storage errors
