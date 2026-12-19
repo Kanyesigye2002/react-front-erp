@@ -14,6 +14,23 @@ const {
   getEvolutionConnectionState,
 } = require('./evolution-client');
 
+const {
+  isAiProviderConfigured,
+  generateLlmCompletion,
+} = require('./ai-provider');
+
+const {
+  buildSystemPrompt,
+  detectHumanHandoff,
+  shouldSendAutoReply,
+  extractInboundMessage,
+  renderAutoReplyMessage,
+  evaluateStoreOpenStatus,
+  normalizeAutoReplyConfig,
+  normalizeAiAssistantConfig,
+  buildDeterministicFallbackReply,
+} = require('./ai-assistant');
+
 // ----------------------------------------------------------------------
 
 let _firestore;
@@ -552,6 +569,11 @@ handlers.getEnterpriseWhatsappStatus = async (request) => {
     normalizeInstanceName(enterprise.tradeName || enterprise.name, enterpriseId);
 
   const savedWebhook = normalizeWebhookConfig(wa.webhook);
+  const autoReply = normalizeAutoReplyConfig(wa.autoReply);
+  const aiAssistant = normalizeAiAssistantConfig(wa.aiAssistant);
+  const storeName = String(enterprise.tradeName || enterprise.name || '');
+  const storeSlug = String(enterprise.onlineStore?.slug || '');
+  const inboundWebhookUrl = String(process.env.WHATSAPP_INBOUND_WEBHOOK_URL || '').trim();
 
   if (!eligible || !wa.instanceName) {
     return {
@@ -564,6 +586,12 @@ handlers.getEnterpriseWhatsappStatus = async (request) => {
       ownerAlertPhone: wa.ownerAlertPhone || '',
       templates: { ...DEFAULT_WHATSAPP_TEMPLATES, ...(wa.templates || {}) },
       webhook: savedWebhook,
+      autoReply,
+      aiAssistant,
+      storeName,
+      storeSlug,
+      inboundWebhookUrl,
+      aiProviderConfigured: isAiProviderConfigured(),
     };
   }
 
@@ -620,6 +648,12 @@ handlers.getEnterpriseWhatsappStatus = async (request) => {
     ownerAlertPhone: wa.ownerAlertPhone || '',
     templates: { ...DEFAULT_WHATSAPP_TEMPLATES, ...(wa.templates || {}) },
     webhook,
+    autoReply,
+    aiAssistant,
+    storeName,
+    storeSlug,
+    inboundWebhookUrl,
+    aiProviderConfigured: isAiProviderConfigured(),
   };
 };
 
@@ -754,24 +788,41 @@ handlers.saveEnterpriseWhatsappSettings = async (request) => {
     });
   }
 
+  const cleanAutoReply =
+    input.autoReply !== undefined
+      ? normalizeAutoReplyConfig(input.autoReply)
+      : normalizeAutoReplyConfig(existingWa.autoReply);
+
+  const cleanAiAssistant =
+    input.aiAssistant !== undefined
+      ? normalizeAiAssistantConfig(input.aiAssistant)
+      : normalizeAiAssistantConfig(existingWa.aiAssistant);
+
   const timestamp = nowIso();
-  await entRef.set(
-    {
-      whatsappIntegration: {
-        ...existingWa,
-        enabled: input.enabled === true,
-        instanceName,
-        groupsIgnore: true,
-        events: cleanEvents,
-        ownerAlertPhone:
-          typeof input.ownerAlertPhone === 'string' ? input.ownerAlertPhone.trim() : '',
-        templates: cleanTemplates,
+  await Promise.all([
+    entRef.set(
+      {
+        whatsappIntegration: {
+          ...existingWa,
+          enabled: input.enabled === true,
+          instanceName,
+          groupsIgnore: true,
+          events: cleanEvents,
+          ownerAlertPhone:
+            typeof input.ownerAlertPhone === 'string' ? input.ownerAlertPhone.trim() : '',
+          templates: cleanTemplates,
+          autoReply: cleanAutoReply,
+          aiAssistant: cleanAiAssistant,
+          updatedAt: timestamp,
+        },
         updatedAt: timestamp,
       },
-      updatedAt: timestamp,
-    },
-    { merge: true }
-  );
+      { merge: true }
+    ),
+    db()
+      .doc(`whatsappInstances/${instanceName}`)
+      .set({ enterpriseId, instanceName, updatedAt: timestamp }, { merge: true }),
+  ]);
 
   return { saved: true };
 };
@@ -930,6 +981,469 @@ handlers.sendSaleReceiptWhatsapp = async (request) => {
   }
 };
 
+// ----------------------------------------------------------------------
+// AI Assistant & Inbound Attendance Webhook (Evolution API MESSAGES_UPSERT)
+// ----------------------------------------------------------------------
+
+const STORE_CONTEXT_CACHE = new Map();
+const STORE_CONTEXT_TTL_MS = 60 * 1000;
+
+async function loadStoreContext(enterpriseId, { bypassCache = false } = {}) {
+  const cached = STORE_CONTEXT_CACHE.get(enterpriseId);
+  if (!bypassCache && cached && Date.now() - cached.loadedAt < STORE_CONTEXT_TTL_MS) {
+    const hours = evaluateStoreOpenStatus(cached.openingHours);
+    return { ...cached.context, isOpen: hours.isOpen, hoursSummary: hours.summary };
+  }
+
+  const [entSnap, prodSnap] = await Promise.all([
+    db().doc(`enterprises/${enterpriseId}`).get(),
+    db()
+      .collection(`enterprises/${enterpriseId}/products`)
+      .where('active', '==', true)
+      .limit(80)
+      .get(),
+  ]);
+
+  const ent = entSnap.exists ? entSnap.data() || {} : {};
+  const onlineStore = ent.onlineStore || {};
+  const storeName = String(ent.tradeName || ent.name || 'Nossa Loja');
+  const slug = String(onlineStore.slug || '').trim();
+  const baseStorefront = String(
+    process.env.PUBLIC_STOREFRONT_BASE_URL || 'https://app.ds3i.com.br'
+  ).replace(/\/+$/, '');
+  const catalogUrl = slug ? `${baseStorefront}/p/${slug}` : '';
+
+  const openingHours = Array.isArray(onlineStore.openingHours) ? onlineStore.openingHours : [];
+  const hours = evaluateStoreOpenStatus(openingHours);
+
+  const products = [];
+  prodSnap.forEach((docSnap) => {
+    const p = docSnap.data() || {};
+    if (p.availableOnline === false) return;
+    if (p.type === 'raw') return;
+    products.push({
+      name: String(p.name || '').trim(),
+      category: String(p.category || '').trim(),
+      price: Number(p.salePrice || 0),
+      description: String(p.description || '').trim().slice(0, 120),
+    });
+  });
+
+  const context = {
+    enterpriseId,
+    storeName,
+    slug,
+    catalogUrl,
+    isOpen: hours.isOpen,
+    hoursSummary: hours.summary,
+    estimatedMinutes: Number(onlineStore.estimatedMinutes || 35),
+    acceptDelivery: onlineStore.acceptDelivery !== false,
+    acceptPickup: onlineStore.acceptPickup !== false,
+    defaultDeliveryFee: Number(onlineStore.defaultDeliveryFee || ent.defaultDeliveryFee || 0),
+    paymentMethods: Array.isArray(onlineStore.paymentMethodsOnDelivery)
+      ? onlineStore.paymentMethodsOnDelivery
+      : ['pix', 'cash', 'credit_card', 'debit_card'],
+    products: products.slice(0, 40),
+  };
+
+  STORE_CONTEXT_CACHE.set(enterpriseId, {
+    loadedAt: Date.now(),
+    openingHours,
+    context,
+  });
+
+  return context;
+}
+
+handlers.simulateWhatsappAssistant = async (request) => {
+  const enterpriseId = String(request.data?.enterpriseId || '').trim();
+  const message = String(request.data?.message || '').trim();
+  if (!enterpriseId) throw new HttpsError('invalid-argument', 'enterpriseId required');
+  if (!message) throw new HttpsError('invalid-argument', 'message required');
+  assertTenantPosAccess(request, enterpriseId);
+
+  const entSnap = await db().doc(`enterprises/${enterpriseId}`).get();
+  if (!entSnap.exists) throw new HttpsError('not-found', 'Empresa não encontrada.');
+  const wa = entSnap.data()?.whatsappIntegration || {};
+
+  const aiConfig = normalizeAiAssistantConfig(request.data?.draftAiAssistant ?? wa.aiAssistant);
+  const autoReplyConfig = normalizeAutoReplyConfig(request.data?.draftAutoReply ?? wa.autoReply);
+  const historyRaw = Array.isArray(request.data?.history) ? request.data.history : [];
+  const history = historyRaw
+    .slice(-6)
+    .map((m) => ({
+      role: m?.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m?.content || '').slice(0, 600),
+    }))
+    .filter((m) => m.content);
+
+  const storeContext = await loadStoreContext(enterpriseId, { bypassCache: true });
+
+  const handoff = detectHumanHandoff(message, aiConfig.humanHandoffMode, 0);
+  if (handoff.shouldHandoff) {
+    return {
+      reply: `Entendi! Vou chamar um atendente humano da *${storeContext.storeName}* para continuar seu atendimento por aqui.`,
+      usedFallback: false,
+      handoffTriggered: true,
+      provider: 'handoff',
+      model: 'rule',
+    };
+  }
+
+  if (!isAiProviderConfigured()) {
+    return {
+      reply: buildDeterministicFallbackReply(storeContext, autoReplyConfig, message),
+      usedFallback: true,
+      fallbackReason:
+        'AI_API_KEY não configurada nas Cloud Functions. Exibindo prévia determinística baseada no catálogo real da loja.',
+      handoffTriggered: false,
+      provider: 'fallback',
+      model: 'deterministic',
+    };
+  }
+
+  try {
+    const systemPrompt = buildSystemPrompt(storeContext, aiConfig);
+    const completion = await generateLlmCompletion({
+      systemPrompt,
+      messages: [...history, { role: 'user', content: message }],
+      temperature: aiConfig.tone === 'professional' ? 0.25 : 0.45,
+      maxTokens: 320,
+    });
+    return {
+      reply: completion.text,
+      usedFallback: false,
+      handoffTriggered: false,
+      provider: completion.provider,
+      model: completion.model,
+    };
+  } catch (err) {
+    console.error('simulateWhatsappAssistant LLM error:', err);
+    return {
+      reply: buildDeterministicFallbackReply(storeContext, autoReplyConfig, message),
+      usedFallback: true,
+      fallbackReason: String(err?.message || 'Falha temporária no provedor de IA'),
+      handoffTriggered: false,
+      provider: 'fallback',
+      model: 'deterministic',
+    };
+  }
+};
+
+handlers.enableWhatsappAttendanceWebhook = async (request) => {
+  const enterpriseId = String(request.data?.enterpriseId || '').trim();
+  if (!enterpriseId) throw new HttpsError('invalid-argument', 'enterpriseId required');
+  assertTenantAdmin(request, enterpriseId);
+
+  const inboundUrl = String(
+    request.data?.webhookUrl || process.env.WHATSAPP_INBOUND_WEBHOOK_URL || ''
+  ).trim();
+  if (!inboundUrl || !/^https?:\/\/.+/i.test(inboundUrl)) {
+    throw new HttpsError(
+      'failed-precondition',
+      'WHATSAPP_INBOUND_WEBHOOK_URL não está configurada nas Cloud Functions.'
+    );
+  }
+
+  const { entRef, enterprise } = await loadAndAssertUltraEnterprise(enterpriseId);
+  const existingWa = enterprise.whatsappIntegration || {};
+  const instanceName =
+    existingWa.instanceName ||
+    normalizeInstanceName(enterprise.tradeName || enterprise.name, enterpriseId);
+
+  const webhook = normalizeWebhookConfig({
+    enabled: true,
+    url: inboundUrl,
+    webhookByEvents: false,
+    webhookBase64: false,
+    events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE'],
+  });
+
+  const timestamp = nowIso();
+  await Promise.all([
+    entRef.set(
+      {
+        whatsappIntegration: {
+          ...existingWa,
+          instanceName,
+          groupsIgnore: true,
+          webhook,
+          updatedAt: timestamp,
+        },
+        updatedAt: timestamp,
+      },
+      { merge: true }
+    ),
+    db()
+      .doc(`whatsappInstances/${instanceName}`)
+      .set({ enterpriseId, instanceName, updatedAt: timestamp }, { merge: true }),
+  ]);
+
+  let syncedToEvolution = false;
+  let syncWarning = null;
+  const evo = await loadEvolutionConfig();
+  if (evo.baseUrl && evo.apiKey) {
+    try {
+      await setEvolutionWebhook({
+        baseUrl: evo.baseUrl,
+        apiKey: evo.apiKey,
+        instanceName,
+        webhook,
+      });
+      syncedToEvolution = true;
+    } catch (err) {
+      syncWarning = String(err?.message || 'Erro ao sincronizar webhook na Evolution API');
+    }
+  }
+
+  return { webhook, syncedToEvolution, syncWarning };
+};
+
+async function resolveEnterpriseIdByInstance(instanceName) {
+  const idxSnap = await db().doc(`whatsappInstances/${instanceName}`).get();
+  if (idxSnap.exists && idxSnap.data()?.enterpriseId) {
+    return String(idxSnap.data().enterpriseId);
+  }
+  const q = await db()
+    .collection('enterprises')
+    .where('whatsappIntegration.instanceName', '==', instanceName)
+    .limit(1)
+    .get();
+  if (q.empty) return null;
+  const enterpriseId = q.docs[0].id;
+  await db()
+    .doc(`whatsappInstances/${instanceName}`)
+    .set({ enterpriseId, instanceName, updatedAt: nowIso() }, { merge: true });
+  return enterpriseId;
+}
+
+async function handleEvolutionInboundWebhook(req, res) {
+  if (req.method !== 'POST') {
+    res.status(405).json({ ok: false, error: 'Method not allowed' });
+    return;
+  }
+
+  try {
+    const inbound = extractInboundMessage(req.body);
+    if (!inbound) {
+      res.status(200).json({ ok: true, skipped: 'ignored_event_or_sender' });
+      return;
+    }
+
+    const enterpriseId = await resolveEnterpriseIdByInstance(inbound.instanceName);
+    if (!enterpriseId) {
+      res.status(200).json({ ok: true, skipped: 'unknown_instance' });
+      return;
+    }
+
+    const entSnap = await db().doc(`enterprises/${enterpriseId}`).get();
+    if (!entSnap.exists) {
+      res.status(200).json({ ok: true, skipped: 'enterprise_not_found' });
+      return;
+    }
+
+    const enterprise = entSnap.data() || {};
+    const wa = enterprise.whatsappIntegration || {};
+    if (wa.enabled === false) {
+      res.status(200).json({ ok: true, skipped: 'whatsapp_disabled' });
+      return;
+    }
+
+    const autoReply = normalizeAutoReplyConfig(wa.autoReply);
+    const aiAssistant = normalizeAiAssistantConfig(wa.aiAssistant);
+    if (!aiAssistant.enabled && !autoReply.enabled) {
+      res.status(200).json({ ok: true, skipped: 'attendance_disabled' });
+      return;
+    }
+
+    const evo = await loadEvolutionConfig();
+    if (!evo.baseUrl || !evo.apiKey) {
+      res.status(200).json({ ok: true, skipped: 'evolution_not_configured' });
+      return;
+    }
+
+    const sessionRef = db().doc(`enterprises/${enterpriseId}/whatsappSessions/${inbound.phone}`);
+    const sessionSnap = await sessionRef.get();
+    const session = sessionSnap.exists ? sessionSnap.data() || {} : {};
+
+    if (session.lastMessageId === inbound.messageId) {
+      res.status(200).json({ ok: true, skipped: 'duplicate_message' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    if (session.pausedUntil && Date.parse(session.pausedUntil) > nowMs) {
+      await sessionRef.set({ lastMessageId: inbound.messageId, updatedAt: nowIso() }, { merge: true });
+      res.status(200).json({ ok: true, skipped: 'human_handoff_active' });
+      return;
+    }
+
+    const storeContext = await loadStoreContext(enterpriseId);
+
+    // Path A: AI Assistant enabled
+    if (aiAssistant.enabled) {
+      const handoff = detectHumanHandoff(
+        inbound.text,
+        aiAssistant.humanHandoffMode,
+        Number(session.insistenceCount || 0)
+      );
+
+      if (handoff.shouldHandoff) {
+        const pausedUntil = new Date(
+          nowMs + aiAssistant.handoffPauseMinutes * 60 * 1000
+        ).toISOString();
+        const handoffMsg = `Claro! Vou chamar um atendente humano da *${storeContext.storeName}* para continuar seu atendimento aqui. Só um instante!`;
+
+        await sendEvolutionText({
+          baseUrl: evo.baseUrl,
+          apiKey: evo.apiKey,
+          instanceName: inbound.instanceName,
+          number: inbound.phone,
+          text: handoffMsg,
+        });
+
+        if (wa.ownerAlertPhone && normalizeBrWhatsappNumber(wa.ownerAlertPhone)) {
+          await sendEvolutionText({
+            baseUrl: evo.baseUrl,
+            apiKey: evo.apiKey,
+            instanceName: inbound.instanceName,
+            number: wa.ownerAlertPhone,
+            text: `🙋 *Atendimento Humano Solicitado*\n\nCliente: ${inbound.pushName || inbound.phone}\nWhatsApp: ${inbound.phone}\nMensagem: "${inbound.text.slice(0, 200)}"\n\nIA pausada por ${aiAssistant.handoffPauseMinutes} min para este contato.`,
+          }).catch(() => {});
+        }
+
+        await sessionRef.set(
+          {
+            phone: inbound.phone,
+            lastMessageId: inbound.messageId,
+            pausedUntil,
+            insistenceCount: 0,
+            updatedAt: nowIso(),
+          },
+          { merge: true }
+        );
+
+        await writeWhatsappLog(enterpriseId, {
+          event: 'aiHandoff',
+          recipientPhone: inbound.phone,
+          instanceName: inbound.instanceName,
+          status: 'sent',
+          messagePreview: handoffMsg.slice(0, 180),
+        });
+
+        res.status(200).json({ ok: true, mode: 'handoff' });
+        return;
+      }
+
+      const staleCutoff = nowMs - 4 * 60 * 60 * 1000;
+      const prevMessages = Array.isArray(session.messages)
+        ? session.messages.filter((m) => m?.at && Date.parse(m.at) >= staleCutoff).slice(-6)
+        : [];
+
+      let replyText = '';
+      try {
+        if (isAiProviderConfigured()) {
+          const systemPrompt = buildSystemPrompt(storeContext, aiAssistant);
+          const completion = await generateLlmCompletion({
+            systemPrompt,
+            messages: [...prevMessages, { role: 'user', content: inbound.text }],
+            temperature: aiAssistant.tone === 'professional' ? 0.25 : 0.45,
+            maxTokens: 320,
+          });
+          replyText = completion.text;
+        } else {
+          replyText = buildDeterministicFallbackReply(storeContext, autoReply, inbound.text);
+        }
+      } catch (llmErr) {
+        console.error('whatsappInboundWebhook LLM fallback:', llmErr?.message);
+        replyText = buildDeterministicFallbackReply(storeContext, autoReply, inbound.text);
+      }
+
+      await sendEvolutionText({
+        baseUrl: evo.baseUrl,
+        apiKey: evo.apiKey,
+        instanceName: inbound.instanceName,
+        number: inbound.phone,
+        text: replyText,
+      });
+
+      const ts = nowIso();
+      const nextMessages = [
+        ...prevMessages,
+        { role: 'user', content: inbound.text.slice(0, 600), at: ts },
+        { role: 'assistant', content: replyText.slice(0, 1000), at: ts },
+      ].slice(-6);
+
+      await sessionRef.set(
+        {
+          phone: inbound.phone,
+          lastMessageId: inbound.messageId,
+          insistenceCount: handoff.nextInsistenceCount,
+          messages: nextMessages,
+          updatedAt: ts,
+        },
+        { merge: true }
+      );
+
+      await writeWhatsappLog(enterpriseId, {
+        event: 'aiReply',
+        recipientPhone: inbound.phone,
+        instanceName: inbound.instanceName,
+        status: 'sent',
+        messagePreview: replyText.slice(0, 180),
+      });
+
+      res.status(200).json({ ok: true, mode: 'ai' });
+      return;
+    }
+
+    // Path B: Deterministic Auto-Reply only
+    if (autoReply.onlyWhenStoreClosed && storeContext.isOpen) {
+      res.status(200).json({ ok: true, skipped: 'store_open' });
+      return;
+    }
+
+    if (!shouldSendAutoReply(session.lastAutoReplyAt, autoReply.cooldownHours, nowMs)) {
+      await sessionRef.set({ lastMessageId: inbound.messageId, updatedAt: nowIso() }, { merge: true });
+      res.status(200).json({ ok: true, skipped: 'cooldown' });
+      return;
+    }
+
+    const autoText = renderAutoReplyMessage(autoReply, storeContext);
+    await sendEvolutionText({
+      baseUrl: evo.baseUrl,
+      apiKey: evo.apiKey,
+      instanceName: inbound.instanceName,
+      number: inbound.phone,
+      text: autoText,
+    });
+
+    const ts = nowIso();
+    await sessionRef.set(
+      {
+        phone: inbound.phone,
+        lastMessageId: inbound.messageId,
+        lastAutoReplyAt: ts,
+        updatedAt: ts,
+      },
+      { merge: true }
+    );
+
+    await writeWhatsappLog(enterpriseId, {
+      event: 'autoReply',
+      recipientPhone: inbound.phone,
+      instanceName: inbound.instanceName,
+      status: 'sent',
+      messagePreview: autoText.slice(0, 180),
+    });
+
+    res.status(200).json({ ok: true, mode: 'auto_reply' });
+  } catch (err) {
+    console.error('handleEvolutionInboundWebhook error:', err);
+    res.status(200).json({ ok: false, error: String(err?.message || 'internal_error') });
+  }
+}
+
 module.exports = {
   handlers,
   DEFAULT_WHATSAPP_TEMPLATES,
@@ -938,4 +1452,5 @@ module.exports = {
   formatOrderItemsText,
   hasActiveUltraWhatsapp,
   dispatchEnterpriseWhatsappEvent,
+  handleEvolutionInboundWebhook,
 };

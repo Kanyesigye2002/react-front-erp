@@ -1977,3 +1977,8 @@ exports.erpActions = onCall({ maxInstances: 2, memory: '256MiB', concurrency: 80
   return handler(request);
 });
 
+exports.whatsappInboundWebhook = onRequest(
+  { maxInstances: 4, memory: '256MiB', timeoutSeconds: 30 },
+  whatsappService.handleEvolutionInboundWebhook
+);
+
