@@ -168,6 +168,7 @@ export type PublicStorefront = {
     zipCode?: string;
   };
   products: PublicStorefrontProduct[];
+  categoryOrder?: string[];
   complementGroups?: PublicStorefrontComplementGroup[];
 };
 

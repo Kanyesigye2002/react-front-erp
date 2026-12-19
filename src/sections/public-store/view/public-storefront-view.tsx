@@ -223,17 +223,41 @@ export function PublicStorefrontView() {
     [store?.products]
   );
 
+  const categoryOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    (store?.categoryOrder ?? []).forEach((name, index) => {
+      const key = name.trim().toLowerCase();
+      if (key && !map.has(key)) {
+        map.set(key, index);
+      }
+    });
+    return map;
+  }, [store?.categoryOrder]);
+
+  const compareCategoryNames = useCallback(
+    (a: string, b: string) => {
+      const idxA = categoryOrderMap.get(a.trim().toLowerCase());
+      const idxB = categoryOrderMap.get(b.trim().toLowerCase());
+      if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+      if (idxA !== undefined) return -1;
+      if (idxB !== undefined) return 1;
+      return a.localeCompare(b, 'pt-BR');
+    },
+    [categoryOrderMap]
+  );
+
   const allCategories = useMemo(() => {
     if (!store?.products) return [];
     const set = new Set<string>();
-    if (hasFeaturedProducts) {
-      set.add('Mais Pedidos');
-    }
     store.products.forEach((p) => {
       set.add(p.category || 'Outros');
     });
-    return Array.from(set);
-  }, [hasFeaturedProducts, store?.products]);
+    const sorted = Array.from(set).sort(compareCategoryNames);
+    if (hasFeaturedProducts) {
+      return ['Mais Pedidos', ...sorted];
+    }
+    return sorted;
+  }, [compareCategoryNames, hasFeaturedProducts, store?.products]);
 
   // Scrollspy com IntersectionObserver nativo
   useEffect(() => {
@@ -315,20 +339,26 @@ export function PublicStorefrontView() {
   // Agrupamento por categorias para exibição (incluindo seção "Mais Pedidos" quando não está buscando)
   const groupedCategories = useMemo(() => {
     const map = new Map<string, PublicStorefrontProduct[]>();
-    if (!searchQuery.trim() && hasFeaturedProducts) {
-      const featuredList = filteredProducts.filter((p) => p.featured);
-      if (featuredList.length > 0) {
-        map.set('Mais Pedidos', featuredList);
-      }
-    }
     filteredProducts.forEach((p) => {
       const cat = p.category || 'Outros';
       const list = map.get(cat) || [];
       list.push(p);
       map.set(cat, list);
     });
-    return Array.from(map.entries());
-  }, [filteredProducts, hasFeaturedProducts, searchQuery]);
+    const sortedEntries = Array.from(map.entries()).sort(([catA], [catB]) =>
+      compareCategoryNames(catA, catB)
+    );
+    if (!searchQuery.trim() && hasFeaturedProducts) {
+      const featuredList = filteredProducts.filter((p) => p.featured);
+      if (featuredList.length > 0) {
+        return [
+          ['Mais Pedidos', featuredList] as [string, PublicStorefrontProduct[]],
+          ...sortedEntries,
+        ];
+      }
+    }
+    return sortedEntries;
+  }, [compareCategoryNames, filteredProducts, hasFeaturedProducts, searchQuery]);
 
   const storeStatus = useMemo(() => getStoreOpenStatus(store), [store]);
 

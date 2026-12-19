@@ -519,11 +519,32 @@ exports.getPublicStorefront = onCall(async (request) => {
     db().collection(`enterprises/${ctx.enterpriseId}/productCategories`).get(),
   ]);
   const categoryByName = new Map();
-  categoriesSnap.docs.forEach((d) => {
-    const data = d.data() || {};
-    const key = String(data.name || '').trim().toLowerCase();
-    if (key) categoryByName.set(key, { id: d.id, ...data });
+  const sortedCategories = categoriesSnap.docs
+    .map((d) => {
+      const data = d.data() || {};
+      return {
+        id: d.id,
+        ...data,
+        name: String(data.name || '').trim(),
+        sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+      };
+    })
+    .filter((c) => Boolean(c.name))
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'pt-BR'));
+
+  sortedCategories.forEach((cat) => {
+    const key = cat.name.toLowerCase();
+    if (key) categoryByName.set(key, cat);
   });
+
+  const categoryOrder = sortedCategories
+    .filter(
+      (c) =>
+        c.deliveryStatus !== 'inactive' &&
+        c.deliveryStatus !== 'out_of_stock' &&
+        c.active !== false
+    )
+    .map((c) => c.name);
   const now = new Date();
   const products = productsSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
@@ -618,6 +639,7 @@ exports.getPublicStorefront = onCall(async (request) => {
       zipCode: String(ctx.enterprise.zipCode || ''),
     },
     products,
+    categoryOrder,
     complementGroups,
   };
 });

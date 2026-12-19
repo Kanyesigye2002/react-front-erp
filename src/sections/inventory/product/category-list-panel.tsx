@@ -1,10 +1,27 @@
+import type { DragEndEvent } from '@dnd-kit/core';
 import type { Product } from 'src/api/firestore/products';
 import type {
   ProductCategory,
   ProductCategoryDeliveryStatus,
 } from 'src/api/firestore/product-categories';
 
+import { CSS } from '@dnd-kit/utilities';
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
+import {
+  useSensor,
+  DndContext,
+  useSensors,
+  closestCenter,
+  PointerSensor,
+  KeyboardSensor,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  useSortable,
+  SortableContext,
+  verticalListSortingStrategy,
+  sortableKeyboardCoordinates,
+} from '@dnd-kit/sortable';
 
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -26,6 +43,7 @@ import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 import {
   updateProductCategory,
   deleteProductCategory,
+  reorderProductCategories,
   ensureExistingProductCategories,
 } from 'src/api/firestore/product-categories';
 
@@ -63,6 +81,182 @@ type Props = {
   products: Product[];
   createTrigger?: number;
 };
+
+type SortableCategoryRowProps = {
+  category: ProductCategory;
+  linkedCount: number;
+  dragEnabled: boolean;
+  onEdit: (category: ProductCategory) => void;
+  onToggleActive: (category: ProductCategory, nextActive: boolean) => void;
+  onDelete: (category: ProductCategory) => void;
+};
+
+function SortableCategoryRow({
+  category,
+  linkedCount,
+  dragEnabled,
+  onEdit,
+  onToggleActive,
+  onDelete,
+}: SortableCategoryRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: category.id,
+    disabled: !dragEnabled,
+  });
+
+  const statusMeta = DELIVERY_STATUS_META[category.deliveryStatus] ?? DELIVERY_STATUS_META.active;
+  const isActive = category.deliveryStatus === 'active';
+
+  return (
+    <Stack
+      ref={setNodeRef}
+      direction={{ xs: 'column', sm: 'row' }}
+      alignItems={{ xs: 'flex-start', sm: 'center' }}
+      spacing={2}
+      onClick={() => onEdit(category)}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+      }}
+      sx={{
+        px: 2.5,
+        py: 2,
+        cursor: 'pointer',
+        position: 'relative',
+        zIndex: isDragging ? 1 : 'auto',
+        opacity: isDragging ? 0.85 : 1,
+        bgcolor: isDragging ? 'background.paper' : 'transparent',
+        boxShadow: isDragging ? (theme) => theme.shadows[8] : 'none',
+        '&:hover': { bgcolor: isDragging ? 'background.paper' : 'action.hover' },
+      }}
+    >
+      <Stack direction="row" alignItems="center" spacing={1}>
+        {dragEnabled && (
+          <Tooltip title="Arrastar para reordenar">
+            <Box
+              component="span"
+              {...attributes}
+              {...listeners}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`Reordenar ${category.name}`}
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                color: 'text.disabled',
+                cursor: isDragging ? 'grabbing' : 'grab',
+                touchAction: 'none',
+                p: 0.5,
+                borderRadius: 0.75,
+                '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
+              }}
+            >
+              <Iconify icon="mdi:drag" width={20} />
+            </Box>
+          </Tooltip>
+        )}
+
+        <Tooltip
+          title={
+            isActive
+              ? 'Categoria ativa (clique para inativar)'
+              : 'Categoria inativa (clique para ativar)'
+          }
+        >
+          <Box onClick={(e) => e.stopPropagation()}>
+            <Switch
+              checked={isActive}
+              onChange={(e) => onToggleActive(category, e.target.checked)}
+            />
+          </Box>
+        </Tooltip>
+      </Stack>
+
+      <Stack spacing={0.75} sx={{ minWidth: 0, flex: 1, width: { xs: '100%', sm: 'auto' } }}>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
+            {category.name}
+          </Typography>
+
+          <Label variant="soft" color={statusMeta.color}>
+            {statusMeta.label}
+          </Label>
+        </Stack>
+
+        {(category.model === 'pizza' ||
+          category.requireAdvanceScheduling ||
+          !category.allowPromotion ||
+          category.restrictHours) && (
+          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+            {category.model === 'pizza' && (
+              <Chip size="small" variant="outlined" label="Pizza" sx={{ height: 22, fontSize: 11 }} />
+            )}
+            {category.requireAdvanceScheduling && (
+              <Chip
+                size="small"
+                variant="outlined"
+                label="Agendamento prévio"
+                sx={{ height: 22, fontSize: 11 }}
+              />
+            )}
+            {!category.allowPromotion && (
+              <Chip
+                size="small"
+                variant="outlined"
+                label="Sem divulgação"
+                sx={{ height: 22, fontSize: 11 }}
+              />
+            )}
+            {category.restrictHours && (
+              <Chip
+                size="small"
+                variant="outlined"
+                label={
+                  category.availableFrom && category.availableTo
+                    ? `Horário ${category.availableFrom}–${category.availableTo}`
+                    : 'Horário restrito'
+                }
+                sx={{ height: 22, fontSize: 11 }}
+              />
+            )}
+          </Stack>
+        )}
+      </Stack>
+
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1}
+        sx={{ flexShrink: 0, alignSelf: { xs: 'flex-end', sm: 'center' } }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Label variant="soft" color={linkedCount > 0 ? 'info' : 'default'}>
+          {linkedCount} {linkedCount === 1 ? 'produto' : 'produtos'}
+        </Label>
+
+        <Tooltip title="Editar">
+          <IconButton
+            size="small"
+            onClick={() => onEdit(category)}
+            aria-label={`Editar ${category.name}`}
+          >
+            <Iconify icon="solar:pen-bold" width={18} />
+          </IconButton>
+        </Tooltip>
+
+        <Tooltip title="Excluir">
+          <IconButton
+            size="small"
+            color="error"
+            onClick={() => onDelete(category)}
+            aria-label={`Excluir ${category.name}`}
+          >
+            <Iconify icon="solar:trash-bin-trash-bold" width={18} />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+    </Stack>
+  );
+}
 
 // ----------------------------------------------------------------------
 
@@ -224,6 +418,43 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
     return categories.filter((cat) => cat.name.toLowerCase().includes(term));
   }, [categories, searchQuery]);
 
+  const dragEnabled = searchQuery.trim() === '';
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    if (!dragEnabled) return;
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = categories.findIndex((cat) => cat.id === active.id);
+    const newIndex = categories.findIndex((cat) => cat.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const previous = categories;
+    const next = arrayMove(categories, oldIndex, newIndex).map((cat, idx) => ({
+      ...cat,
+      sortOrder: idx,
+    }));
+
+    setCategories(next);
+
+    try {
+      await reorderProductCategories(
+        enterpriseId,
+        next.map((c) => c.id)
+      );
+      toast.success('Ordem das categorias atualizada!');
+    } catch (error) {
+      console.error(error);
+      setCategories(previous);
+      toast.error(getFirebaseErrorMessage(error, 'Erro ao atualizar ordem das categorias'));
+    }
+  };
+
   return (
     <>
       <Card>
@@ -305,139 +536,49 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
           </Box>
         ) : (
           <>
-            <Stack divider={<Divider />}>
-              {filteredCategories.map((category) => {
-                const linkedCount =
-                  productCountByCategory.get(category.name.trim().toLowerCase()) ?? 0;
-                const statusMeta =
-                  DELIVERY_STATUS_META[category.deliveryStatus] ?? DELIVERY_STATUS_META.active;
-                const isActive = category.deliveryStatus === 'active';
+            {dragEnabled && (
+              <Stack
+                direction="row"
+                alignItems="center"
+                spacing={0.75}
+                sx={{ px: 2.5, py: 1, bgcolor: 'background.neutral' }}
+              >
+                <Iconify icon="mdi:drag" width={16} sx={{ color: 'text.secondary' }} />
+                <Typography variant="caption" color="text.secondary">
+                  Arraste para definir a ordem de exibição no cardápio online
+                </Typography>
+              </Stack>
+            )}
 
-                return (
-                  <Stack
-                    key={category.id}
-                    direction={{ xs: 'column', sm: 'row' }}
-                    alignItems={{ xs: 'flex-start', sm: 'center' }}
-                    spacing={2}
-                    onClick={() => handleOpenEdit(category)}
-                    sx={{
-                      px: 2.5,
-                      py: 2,
-                      cursor: 'pointer',
-                      transition: (theme) => theme.transitions.create('background-color'),
-                      '&:hover': { bgcolor: 'action.hover' },
-                    }}
-                  >
-                    <Tooltip
-                      title={
-                        isActive
-                          ? 'Categoria ativa (clique para inativar)'
-                          : 'Categoria inativa (clique para ativar)'
-                      }
-                    >
-                      <Box onClick={(e) => e.stopPropagation()}>
-                        <Switch
-                          checked={isActive}
-                          onChange={(e) => handleToggleActive(category, e.target.checked)}
-                        />
-                      </Box>
-                    </Tooltip>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={filteredCategories.map((cat) => cat.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <Stack divider={<Divider />}>
+                  {filteredCategories.map((category) => {
+                    const linkedCount =
+                      productCountByCategory.get(category.name.trim().toLowerCase()) ?? 0;
 
-                    <Stack
-                      spacing={0.75}
-                      sx={{ minWidth: 0, flex: 1, width: { xs: '100%', sm: 'auto' } }}
-                    >
-                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
-                          {category.name}
-                        </Typography>
-
-                        <Label variant="soft" color={statusMeta.color}>
-                          {statusMeta.label}
-                        </Label>
-                      </Stack>
-
-                      {(category.model === 'pizza' ||
-                        category.requireAdvanceScheduling ||
-                        !category.allowPromotion ||
-                        category.restrictHours) && (
-                        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-                          {category.model === 'pizza' && (
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label="Pizza"
-                              sx={{ height: 22, fontSize: 11 }}
-                            />
-                          )}
-                          {category.requireAdvanceScheduling && (
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label="Agendamento prévio"
-                              sx={{ height: 22, fontSize: 11 }}
-                            />
-                          )}
-                          {!category.allowPromotion && (
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label="Sem divulgação"
-                              sx={{ height: 22, fontSize: 11 }}
-                            />
-                          )}
-                          {category.restrictHours && (
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label={
-                                category.availableFrom && category.availableTo
-                                  ? `Horário ${category.availableFrom}–${category.availableTo}`
-                                  : 'Horário restrito'
-                              }
-                              sx={{ height: 22, fontSize: 11 }}
-                            />
-                          )}
-                        </Stack>
-                      )}
-                    </Stack>
-
-                    <Stack
-                      direction="row"
-                      alignItems="center"
-                      spacing={1}
-                      sx={{ flexShrink: 0, alignSelf: { xs: 'flex-end', sm: 'center' } }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Label variant="soft" color={linkedCount > 0 ? 'info' : 'default'}>
-                        {linkedCount} {linkedCount === 1 ? 'produto' : 'produtos'}
-                      </Label>
-
-                      <Tooltip title="Editar">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleOpenEdit(category)}
-                          aria-label={`Editar ${category.name}`}
-                        >
-                          <Iconify icon="solar:pen-bold" width={18} />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Tooltip title="Excluir">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => setDeleteTarget(category)}
-                          aria-label={`Excluir ${category.name}`}
-                        >
-                          <Iconify icon="solar:trash-bin-trash-bold" width={18} />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </Stack>
-                );
-              })}
-            </Stack>
+                    return (
+                      <SortableCategoryRow
+                        key={category.id}
+                        category={category}
+                        linkedCount={linkedCount}
+                        dragEnabled={dragEnabled}
+                        onEdit={handleOpenEdit}
+                        onToggleActive={handleToggleActive}
+                        onDelete={setDeleteTarget}
+                      />
+                    );
+                  })}
+                </Stack>
+              </SortableContext>
+            </DndContext>
 
             <Divider />
 

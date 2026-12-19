@@ -1,4 +1,6 @@
-import { doc, addDoc, getDocs, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, addDoc, getDocs, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+
+import { FIRESTORE } from 'src/lib/firebase';
 
 import { enterpriseCollection } from './paths';
 import { omitUndefined } from './omit-undefined';
@@ -182,6 +184,22 @@ export async function updateProductCategory(
 
 export async function deleteProductCategory(enterpriseId: string, id: string): Promise<void> {
   await deleteDoc(categoryRef(enterpriseId, id));
+}
+
+export async function reorderProductCategories(
+  enterpriseId: string,
+  orderedIds: string[]
+): Promise<void> {
+  if (orderedIds.length === 0) return;
+  const now = new Date().toISOString();
+  const batch = writeBatch(FIRESTORE);
+  orderedIds.forEach((id, index) => {
+    batch.update(categoryRef(enterpriseId, id), {
+      sortOrder: index,
+      updatedAt: now,
+    });
+  });
+  await batch.commit();
 }
 
 const inFlightEnsureByEnterprise = new Map<string, Promise<ProductCategory[]>>();
