@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
+import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -38,9 +39,52 @@ type Props = {
   onClose: () => void;
   addresses: SavedCustomerAddress[];
   selectedId?: string;
+  initialMode?: 'list' | 'create';
+  editingAddress?: SavedCustomerAddress | null;
   onSelect: (addr: SavedCustomerAddress) => void;
   onCreate: (addr: CheckoutAddressDraft) => void | Promise<void>;
 };
+
+const BR_STATE_TO_UF: Record<string, string> = {
+  acre: 'AC',
+  alagoas: 'AL',
+  amapa: 'AP',
+  amazonas: 'AM',
+  bahia: 'BA',
+  ceara: 'CE',
+  'distrito federal': 'DF',
+  'espirito santo': 'ES',
+  goias: 'GO',
+  maranhao: 'MA',
+  'mato grosso': 'MT',
+  'mato grosso do sul': 'MS',
+  'minas gerais': 'MG',
+  para: 'PA',
+  paraiba: 'PB',
+  parana: 'PR',
+  pernambuco: 'PE',
+  piaui: 'PI',
+  'rio de janeiro': 'RJ',
+  'rio grande do norte': 'RN',
+  'rio grande do sul': 'RS',
+  rondonia: 'RO',
+  roraima: 'RR',
+  'santa catarina': 'SC',
+  'sao paulo': 'SP',
+  sergipe: 'SE',
+  tocantins: 'TO',
+};
+
+function mapBrazilStateToUf(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (trimmed.length === 2) return trimmed.toUpperCase();
+  const normalized = trimmed
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return BR_STATE_TO_UF[normalized] || trimmed.toUpperCase().slice(0, 2);
+}
 
 const EMPTY_DRAFT: CheckoutAddressDraft = {
   label: 'Casa',
@@ -59,6 +103,8 @@ export function CheckoutAddressPickerDialog({
   onClose,
   addresses,
   selectedId,
+  initialMode = 'list',
+  editingAddress,
   onSelect,
   onCreate,
 }: Props) {
@@ -67,6 +113,8 @@ export function CheckoutAddressPickerDialog({
   const [mode, setMode] = useState<'list' | 'create'>('list');
   const [draft, setDraft] = useState<CheckoutAddressDraft>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
   const { loading: cepLoading, handleBlur: handleCepBlur } = useCepLookup({
     cep: draft.cep,
@@ -82,12 +130,107 @@ export function CheckoutAddressPickerDialog({
   });
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      setGeoError(null);
+      setLocating(false);
+      if (editingAddress) {
+        setMode('create');
+        setDraft({
+          id: editingAddress.id,
+          label: editingAddress.label || 'Casa',
+          cep: formatCep(editingAddress.cep || ''),
+          street: editingAddress.street || '',
+          number: editingAddress.number || '',
+          complement: editingAddress.complement || '',
+          neighborhood: editingAddress.neighborhood || '',
+          city: editingAddress.city || '',
+          state: editingAddress.state || '',
+          isDefault: editingAddress.isDefault,
+        });
+      } else if (initialMode === 'create') {
+        setMode('create');
+        setDraft(EMPTY_DRAFT);
+      } else {
+        setMode('list');
+        setDraft(EMPTY_DRAFT);
+      }
+    } else {
       setMode('list');
       setDraft(EMPTY_DRAFT);
       setSaving(false);
+      setLocating(false);
+      setGeoError(null);
     }
-  }, [open]);
+  }, [open, editingAddress, initialMode]);
+
+  const handleUseMyLocation = () => {
+    setGeoError(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoError('Geolocalização não disponível neste navegador.');
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude: lat, longitude: lng } = pos.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`,
+            {
+              headers: {
+                'Accept-Language': 'pt-BR',
+              },
+            }
+          );
+          if (!res.ok) {
+            throw new Error('reverse_geocode_failed');
+          }
+          const data = (await res.json()) as {
+            address?: {
+              road?: string;
+              house_number?: string;
+              suburb?: string;
+              neighbourhood?: string;
+              city?: string;
+              town?: string;
+              village?: string;
+              municipality?: string;
+              state?: string;
+              postcode?: string;
+            };
+          };
+          const a = data.address;
+          if (!a) {
+            setGeoError('Não foi possível identificar o endereço pela sua localização.');
+            return;
+          }
+          setDraft((prev) => ({
+            ...prev,
+            street: a.road || prev.street,
+            number: a.house_number || prev.number,
+            neighborhood: a.suburb || a.neighbourhood || prev.neighborhood,
+            city: a.city || a.town || a.village || a.municipality || prev.city,
+            state: mapBrazilStateToUf(a.state) || prev.state,
+            cep: a.postcode ? formatCep(a.postcode) : prev.cep,
+          }));
+        } catch {
+          setGeoError('Não foi possível obter o endereço automaticamente. Preencha manualmente.');
+        } finally {
+          setLocating(false);
+        }
+      },
+      (err) => {
+        setLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setGeoError('Permissão de localização negada. Ative o GPS ou preencha manualmente.');
+        } else {
+          setGeoError('Não foi possível obter sua localização atual.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
 
   const handleCreate = async () => {
     if (!draft.street.trim() || !draft.number.trim() || !draft.neighborhood.trim()) return;
@@ -104,12 +247,19 @@ export function CheckoutAddressPickerDialog({
     }
   };
 
+  const dialogTitle =
+    mode === 'list'
+      ? 'Alterar endereço'
+      : editingAddress
+        ? 'Editar endereço'
+        : 'Adicionar endereço';
+
   return (
     <Dialog open={open} onClose={onClose} fullScreen={isMobile} maxWidth="sm" fullWidth>
       <DialogTitle
         sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
       >
-        <span>{mode === 'list' ? 'Alterar endereço' : 'Novo endereço'}</span>
+        <span>{dialogTitle}</span>
         <IconButton onClick={onClose} aria-label="Fechar">
           <Iconify icon="mingcute:close-line" />
         </IconButton>
@@ -229,6 +379,25 @@ export function CheckoutAddressPickerDialog({
           </Stack>
         ) : (
           <Stack spacing={2} sx={{ pt: 1 }}>
+            <Button
+              fullWidth
+              variant="outlined"
+              color="primary"
+              disabled={locating || saving}
+              startIcon={
+                locating ? (
+                  <CircularProgress size={16} color="inherit" />
+                ) : (
+                  <Iconify icon="solar:gps-bold" width={18} />
+                )
+              }
+              onClick={handleUseMyLocation}
+            >
+              {locating ? 'Obtendo localização…' : 'Usar minha localização'}
+            </Button>
+
+            {geoError && <Alert severity="warning">{geoError}</Alert>}
+
             <TextField
               fullWidth
               label="Apelido"

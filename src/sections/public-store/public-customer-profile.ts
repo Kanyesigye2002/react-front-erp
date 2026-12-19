@@ -163,3 +163,17 @@ export function getDefaultPublicCustomerAddress(
   if (!profile || profile.addresses.length === 0) return null;
   return profile.addresses.find((a) => a.isDefault) || profile.addresses[0];
 }
+
+export function removePublicCustomerAddress(
+  slug: string,
+  phone: string,
+  addressId: string
+): PublicCustomerProfile | null {
+  const existing = loadPublicCustomerProfile(slug, phone);
+  if (!existing) return null;
+  const remaining = existing.addresses.filter((a) => a.id !== addressId);
+  return savePublicCustomerProfile(slug, phone, {
+    fullName: existing.fullName,
+    addresses: remaining,
+  });
+}
