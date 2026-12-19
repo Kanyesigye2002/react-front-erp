@@ -600,6 +600,17 @@
       "disabled": "Online store disabled",
       "outsideHours": "Outside opening hours",
       "noOpenCash": "Cash register closed — orders paused"
+    },
+    "checkoutSteps": {
+      "bagTitle": "Your bag",
+      "deliveryTitle": "Delivery & scheduling",
+      "paymentTitle": "Payment",
+      "summaryTitle": "Order summary",
+      "ctaAddress": "Continue to Address",
+      "ctaPayment": "Continue to Payment",
+      "ctaSummary": "Continue to Summary",
+      "ctaFinish": "Place Order",
+      "clear": "Clear"
     }
   },
   "onlineOrders": {

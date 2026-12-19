@@ -600,6 +600,17 @@
       "disabled": "Tienda online desactivada",
       "outsideHours": "Fuera del horario",
       "noOpenCash": "Caja cerrada — pedidos pausados"
+    },
+    "checkoutSteps": {
+      "bagTitle": "Tu bolsa",
+      "deliveryTitle": "Entrega y programación",
+      "paymentTitle": "Pago",
+      "summaryTitle": "Resumen del pedido",
+      "ctaAddress": "Continuar a Dirección",
+      "ctaPayment": "Continuar a Pago",
+      "ctaSummary": "Continuar a Resumen",
+      "ctaFinish": "Finalizar Pedido",
+      "clear": "Limpiar"
     }
   },
   "onlineOrders": {
