@@ -1,5 +1,7 @@
 import type { Supplier } from 'src/api/firestore/suppliers';
 import type { TaxRegime } from 'src/sections/fiscal/nfce-domain';
+import type { ProductCategory } from 'src/api/firestore/product-categories';
+import type { ComplementGroup } from 'src/api/firestore/product-complements';
 import type {
   Product,
   ProductType,
@@ -21,6 +23,7 @@ import Alert from '@mui/material/Alert';
 import Switch from '@mui/material/Switch';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
+import Checkbox from '@mui/material/Checkbox';
 import Collapse from '@mui/material/Collapse';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
@@ -46,6 +49,11 @@ import { useTranslate } from 'src/locales';
 import { getEnterprise } from 'src/api/firestore/platform';
 import { listSuppliers } from 'src/api/firestore/suppliers';
 import { uploadProductImage } from 'src/api/firestore/storage';
+import { listProductCategories } from 'src/api/firestore/product-categories';
+import {
+  listComplementGroups,
+  syncProductComplementLinks,
+} from 'src/api/firestore/product-complements';
 import {
   listProducts,
   createProduct,
@@ -69,6 +77,9 @@ import {
 } from 'src/sections/fiscal/fiscal-fields-autocomplete';
 
 import { useAuthContext } from 'src/auth/hooks';
+
+import { formatComplementRuleSummary } from './complement-rules';
+import { ProductCategoryManagerDialog } from './product-category-manager-dialog';
 
 // ----------------------------------------------------------------------
 
@@ -158,17 +169,24 @@ export function ProductForm({ currentProduct }: Props) {
   const confirmDeactivate = useBoolean();
   const openDetails = useBoolean(true);
   const openCatalogExtras = useBoolean(true);
+  const openComplements = useBoolean(true);
   const openProperties = useBoolean(true);
   const openPricing = useBoolean(true);
   const openFiscal = useBoolean(true);
   const supplierPicker = useBoolean();
   const quickSupplierModal = useBoolean();
+  const categoryManagerModal = useBoolean();
 
   const [includeTaxes, setIncludeTaxes] = useState(
     !currentProduct?.taxPercent || currentProduct.taxPercent === 0
   );
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const [productCategories, setProductCategories] = useState<ProductCategory[]>([]);
+  const [existingProductCategories, setExistingProductCategories] = useState<string[]>([]);
+  const [complementGroups, setComplementGroups] = useState<ComplementGroup[]>([]);
+  const [selectedComplementGroupIds, setSelectedComplementGroupIds] = useState<string[]>([]);
+  const [complementSearch, setComplementSearch] = useState('');
   const [enterpriseTaxRegime, setEnterpriseTaxRegime] = useState<TaxRegime | null>(null);
   const [comboItems, setComboItems] = useState<ProductComboItem[]>(
     currentProduct?.comboItems || []
@@ -235,6 +253,7 @@ export function ProductForm({ currentProduct }: Props) {
   } = methods;
 
   const productType = watch('type') as ProductType;
+  const watchedCategory = watch('category');
   const watchedSupplierId = watch('supplierId');
   const watchedSalePrice = watch('salePrice');
   const watchedPromoActive = watch('promoActive');
@@ -242,6 +261,38 @@ export function ProductForm({ currentProduct }: Props) {
   const watchedDiscountValue = watch('discountValue');
   const watchedServingTemp = watch('servingTemperature') as ProductServingTemp;
   const watchedIsCombo = watch('isCombo');
+
+  const categoryOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+
+    const addOption = (raw?: string) => {
+      const trimmed = raw?.trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(trimmed);
+    };
+
+    productCategories.forEach((cat) => addOption(cat.name));
+    addOption(currentProduct?.category);
+    existingProductCategories.forEach((cat) => addOption(cat));
+    PRODUCT_CATEGORIES.forEach((cat) => addOption(cat));
+    addOption(watchedCategory);
+
+    return result;
+  }, [productCategories, currentProduct?.category, existingProductCategories, watchedCategory]);
+
+  const filteredComplementGroups = useMemo(() => {
+    const term = complementSearch.trim().toLowerCase();
+    if (!term) return complementGroups;
+    return complementGroups.filter(
+      (group) =>
+        group.name.toLowerCase().includes(term) ||
+        group.options.some((opt) => opt.name.toLowerCase().includes(term))
+    );
+  }, [complementGroups, complementSearch]);
 
   const pricingPreview = useMemo(
     () =>
@@ -262,10 +313,12 @@ export function ProductForm({ currentProduct }: Props) {
   const loadSuppliers = useCallback(async () => {
     if (!enterpriseId) return;
     try {
-      const [sups, prods, ent] = await Promise.all([
+      const [sups, prods, ent, cats, groups] = await Promise.all([
         listSuppliers(enterpriseId),
         listProducts(enterpriseId),
         getEnterprise(enterpriseId).catch(() => null),
+        listProductCategories(enterpriseId).catch(() => []),
+        listComplementGroups(enterpriseId).catch(() => []),
       ]);
       setSuppliers(sups.filter((s) => s.active));
       setCatalogProducts(
@@ -273,11 +326,29 @@ export function ProductForm({ currentProduct }: Props) {
           (p) => p.active && p.type === 'finished' && !p.isCombo && p.id !== currentProduct?.id
         )
       );
+      setExistingProductCategories(
+        prods.map((p) => p.category?.trim() || '').filter(Boolean)
+      );
       setEnterpriseTaxRegime(ent?.taxRegime || null);
+      setProductCategories(cats);
+      setComplementGroups(groups);
+      if (currentProduct?.id) {
+        setSelectedComplementGroupIds(
+          groups.filter((g) => g.productIds.includes(currentProduct.id)).map((g) => g.id)
+        );
+      } else {
+        setSelectedComplementGroupIds([]);
+      }
     } catch (error) {
       console.error(error);
     }
   }, [enterpriseId, currentProduct?.id]);
+
+  const handleToggleComplementGroup = (groupId: string) => {
+    setSelectedComplementGroupIds((prev) =>
+      prev.includes(groupId) ? prev.filter((id) => id !== groupId) : [...prev, groupId]
+    );
+  };
 
   useEffect(() => {
     loadSuppliers();
@@ -379,13 +450,19 @@ export function ProductForm({ currentProduct }: Props) {
         active: data.active,
       };
 
+      let savedProductId: string;
       if (currentProduct) {
         await updateProduct(enterpriseId, currentProduct.id, payload);
-        toast.success(t('products.updateSuccess'));
+        savedProductId = currentProduct.id;
       } else {
-        await createProduct(enterpriseId, payload);
-        toast.success(t('products.createSuccess'));
+        savedProductId = await createProduct(enterpriseId, payload);
       }
+
+      if (complementGroups.length > 0) {
+        await syncProductComplementLinks(enterpriseId, savedProductId, selectedComplementGroupIds);
+      }
+
+      toast.success(currentProduct ? t('products.updateSuccess') : t('products.createSuccess'));
 
       router.push(paths.dashboard.products.list);
     } catch (error) {
@@ -454,13 +531,31 @@ export function ProductForm({ currentProduct }: Props) {
               <MenuItem value="raw">{t('products.types.raw')}</MenuItem>
             </Field.Select>
 
-            <Field.Select name="category" label="Categoria">
-              {PRODUCT_CATEGORIES.map((cat) => (
-                <MenuItem key={cat} value={cat}>
-                  {cat}
-                </MenuItem>
-              ))}
-            </Field.Select>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              alignItems={{ xs: 'stretch', sm: 'center' }}
+            >
+              <Field.Select name="category" label="Categoria">
+                {categoryOptions.map((cat) => (
+                  <MenuItem key={cat} value={cat}>
+                    {cat}
+                  </MenuItem>
+                ))}
+              </Field.Select>
+
+              <Button
+                size="small"
+                variant="soft"
+                color="primary"
+                startIcon={<Iconify icon="mingcute:add-line" />}
+                onClick={categoryManagerModal.onTrue}
+                disabled={!enterpriseId}
+                sx={{ flexShrink: 0, whiteSpace: 'nowrap', height: { sm: 40 } }}
+              >
+                Nova categoria
+              </Button>
+            </Stack>
           </Box>
 
           <Stack spacing={1.5}>
@@ -772,6 +867,125 @@ export function ProductForm({ currentProduct }: Props) {
     </Card>
   );
 
+  const renderComplements = (
+    <Card>
+      <CardHeader
+        title="Complementos vinculados"
+        subheader="Vincule grupos de adicionais e acompanhamentos exibidos para este produto no Cardápio Online"
+        action={renderCollapseAction(openComplements.value, openComplements.onToggle)}
+        sx={{ mb: 3 }}
+      />
+
+      <Collapse in={openComplements.value}>
+        <Divider />
+        <Stack spacing={2.5} sx={{ p: 3 }}>
+          {complementGroups.length === 0 ? (
+            <Alert severity="info">
+              Nenhum grupo de complementos cadastrado ainda. Você pode criar grupos na aba
+              Complementos em Produtos e vinculá-los aqui.
+            </Alert>
+          ) : (
+            <>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1.5}
+                alignItems={{ xs: 'stretch', sm: 'center' }}
+                justifyContent="space-between"
+              >
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder="Buscar grupo de complementos..."
+                  value={complementSearch}
+                  onChange={(e) => setComplementSearch(e.target.value)}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Iconify icon="eva:search-fill" sx={{ color: 'text.disabled' }} />
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+
+                <Chip
+                  size="small"
+                  color={selectedComplementGroupIds.length > 0 ? 'primary' : 'default'}
+                  variant="soft"
+                  label={`${selectedComplementGroupIds.length} ${
+                    selectedComplementGroupIds.length === 1 ? 'selecionado' : 'selecionados'
+                  }`}
+                  sx={{ flexShrink: 0, alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                />
+              </Stack>
+
+              {filteredComplementGroups.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+                  Nenhum grupo encontrado para a busca.
+                </Typography>
+              ) : (
+                <Stack spacing={1}>
+                  {filteredComplementGroups.map((group) => {
+                    const isSelected = selectedComplementGroupIds.includes(group.id);
+                    const optionsCount = group.options.length;
+
+                    return (
+                      <Stack
+                        key={group.id}
+                        direction="row"
+                        alignItems="flex-start"
+                        spacing={1}
+                        onClick={() => handleToggleComplementGroup(group.id)}
+                        sx={{
+                          px: 1.5,
+                          py: 1.25,
+                          borderRadius: 1.5,
+                          cursor: 'pointer',
+                          border: (theme) =>
+                            `1px solid ${
+                              isSelected ? theme.vars.palette.primary.main : theme.vars.palette.divider
+                            }`,
+                          bgcolor: isSelected ? 'action.selected' : 'transparent',
+                          transition: (theme) => theme.transitions.create(['border-color', 'background-color']),
+                          '&:hover': {
+                            bgcolor: 'action.hover',
+                          },
+                        }}
+                      >
+                        <Checkbox
+                          checked={isSelected}
+                          onChange={() => handleToggleComplementGroup(group.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          sx={{ p: 0.5, mt: -0.25 }}
+                        />
+
+                        <Stack spacing={0.25} sx={{ minWidth: 0, flexGrow: 1 }}>
+                          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                            <Typography variant="subtitle2" noWrap>
+                              {group.name}
+                            </Typography>
+
+                            {!group.active && (
+                              <Chip size="small" label="Pausado" color="default" variant="soft" />
+                            )}
+                          </Stack>
+
+                          <Typography variant="caption" color="text.secondary">
+                            {optionsCount} {optionsCount === 1 ? 'opção' : 'opções'} •{' '}
+                            {formatComplementRuleSummary(group)}
+                          </Typography>
+                        </Stack>
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              )}
+            </>
+          )}
+        </Stack>
+      </Collapse>
+    </Card>
+  );
+
   const renderPricing = (
     <Card>
       <CardHeader
@@ -1028,6 +1242,7 @@ export function ProductForm({ currentProduct }: Props) {
         <Stack spacing={{ xs: 3, md: 5 }} sx={{ mx: 'auto', maxWidth: { xs: 720, xl: 880 } }}>
           {renderDetails}
           {renderCatalogExtras}
+          {renderComplements}
           {renderProperties}
           {renderPricing}
           {renderFiscal}
@@ -1066,6 +1281,29 @@ export function ProductForm({ currentProduct }: Props) {
           setValue('supplierId', created.id);
         }}
       />
+
+      {enterpriseId && (
+        <ProductCategoryManagerDialog
+          open={categoryManagerModal.value}
+          onClose={categoryManagerModal.onFalse}
+          enterpriseId={enterpriseId}
+          categories={productCategories}
+          onCreated={(created) => {
+            setProductCategories((prev) => [...prev, created]);
+            setValue('category', created.name, { shouldDirty: true });
+          }}
+          onUpdated={(updated) => {
+            const prevCat = productCategories.find((c) => c.id === updated.id);
+            setProductCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            if (prevCat && watchedCategory === prevCat.name) {
+              setValue('category', updated.name, { shouldDirty: true });
+            }
+          }}
+          onDeleted={(catId) => {
+            setProductCategories((prev) => prev.filter((c) => c.id !== catId));
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmDeactivate.value}
