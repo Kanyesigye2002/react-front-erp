@@ -539,7 +539,21 @@ export function ProductForm({ currentProduct }: Props) {
             </Typography>
             <Field.Upload
               name="imageUrl"
-              maxSize={3145728}
+              maxSize={2 * 1024 * 1024}
+              accept={{
+                'image/jpeg': ['.jpg', '.jpeg'],
+                'image/png': ['.png'],
+                'image/webp': ['.webp'],
+              }}
+              helperText={
+                <Typography
+                  variant="caption"
+                  sx={{ mt: 1, display: 'block', color: 'text.secondary' }}
+                >
+                  Formatos aceitos: JPG, PNG ou WebP (máx. 2 MB). A imagem é otimizada
+                  automaticamente no envio para o padrão do catálogo (até 800×800px, WebP ≤ 110 KB).
+                </Typography>
+              }
               onDelete={() => setValue('imageUrl', null, { shouldValidate: true })}
             />
           </Stack>
