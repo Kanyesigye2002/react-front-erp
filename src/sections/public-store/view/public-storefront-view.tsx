@@ -1,7 +1,9 @@
+import type { SelectedProductComplement } from 'src/sections/inventory/product/complement-rules';
 import type {
   PublicStorefront,
   PublicStorefrontProduct,
   PublicTableSessionStatus,
+  PublicStorefrontComplementGroup,
 } from 'src/api/firestore/online-orders';
 
 import { useParams, useNavigate } from 'react-router-dom';
@@ -60,12 +62,17 @@ import { ProductImageBadges } from 'src/components/product-badges/product-image-
 import { PaymentMethodIcon, PaymentBrandLogos } from 'src/components/payment-method-icon';
 
 import { IncrementerButton } from 'src/sections/product/components/incrementer-button';
+import {
+  validateGroupSelection,
+  getEffectiveOptionPrice,
+} from 'src/sections/inventory/product/complement-rules';
 
 import { usePublicCart } from '../public-cart-context';
 import { StorefrontSkeleton } from '../public-store-skeletons';
 import { PublicStoreSearchBar } from '../public-store-search-bar';
 import { PublicTableOrderDialog } from '../public-table-order-dialog';
 import { PublicTableTrackerDrawer } from '../public-table-tracker-drawer';
+import { ProductComplementsSelector } from '../product-complements-selector';
 import { PublicCustomerAccountDrawer } from '../public-customer-account-drawer';
 import { PublicStoreSeoHead, buildStoreSharePayload } from '../public-store-seo-head';
 import {
@@ -168,6 +175,9 @@ export function PublicStorefrontView() {
   const [selectedProduct, setSelectedProduct] = useState<PublicStorefrontProduct | null>(null);
   const [qty, setQty] = useState(1);
   const [itemNotes, setItemNotes] = useState('');
+  const [complementSelections, setComplementSelections] = useState<
+    Record<string, Record<string, number>>
+  >({});
   const [bottomNav, setBottomNav] = useState<'home' | 'orders' | 'cart'>('home');
 
   // Slides do Lightbox para ampliação fullscreen das fotos dos produtos
@@ -346,43 +356,173 @@ export function PublicStorefrontView() {
     return store.deliveryFee > 0 ? fCurrency(store.deliveryFee) : 'Grátis';
   }, [store]);
 
+  // Grupos de complementos ativos vinculados a um produto
+  const getProductComplementGroups = useCallback(
+    (productId: string): PublicStorefrontComplementGroup[] =>
+      (store?.complementGroups ?? [])
+        .filter(
+          (g) =>
+            g.active !== false &&
+            g.productIds.includes(productId) &&
+            g.options.some((o) => o.active)
+        )
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [store?.complementGroups]
+  );
+
+  const selectedProductGroups = useMemo(
+    () => (selectedProduct ? getProductComplementGroups(selectedProduct.id) : []),
+    [getProductComplementGroups, selectedProduct]
+  );
+
+  const complementValidationSummary = useMemo(() => {
+    let allValid = true;
+    let missingRequiredCount = 0;
+    let complementsUnitTotal = 0;
+    const selectedComplements: SelectedProductComplement[] = [];
+
+    selectedProductGroups.forEach((group) => {
+      const groupCounts = complementSelections[group.id] || {};
+      const result = validateGroupSelection(group, groupCounts);
+      if (!result.valid) {
+        allValid = false;
+        missingRequiredCount += result.missingCount;
+      }
+
+      group.options.forEach((opt) => {
+        if (!opt.active) return;
+        const optQty = Math.max(0, Math.floor(Number(groupCounts[opt.id]) || 0));
+        if (optQty <= 0) return;
+        const unitPrice = getEffectiveOptionPrice(group, opt);
+        complementsUnitTotal += unitPrice * optQty;
+        selectedComplements.push({
+          groupId: group.id,
+          groupName: group.name,
+          optionId: opt.id,
+          optionName: opt.name,
+          qty: optQty,
+          unitPrice,
+        });
+      });
+    });
+
+    complementsUnitTotal = Math.round(complementsUnitTotal * 100) / 100;
+
+    return {
+      allValid,
+      missingRequiredCount,
+      complementsUnitTotal,
+      selectedComplements,
+    };
+  }, [complementSelections, selectedProductGroups]);
+
+  const finalLineTotal = useMemo(() => {
+    if (!selectedProduct) return 0;
+    return (
+      Math.round(
+        (selectedProduct.salePrice + complementValidationSummary.complementsUnitTotal) * qty * 100
+      ) / 100
+    );
+  }, [selectedProduct, complementValidationSummary.complementsUnitTotal, qty]);
+
   // Adicionar ou editar produto selecionado no carrinho
   const existingInCart = useMemo(
     () =>
-      selectedProduct
+      selectedProduct && selectedProductGroups.length === 0
         ? cart.lines.find((l) => l.productId === selectedProduct.id)
         : undefined,
-    [cart.lines, selectedProduct]
+    [cart.lines, selectedProduct, selectedProductGroups.length]
   );
 
   const handleOpenProduct = (product: PublicStorefrontProduct) => {
-    const existing = cart.lines.find((l) => l.productId === product.id);
+    const groups = getProductComplementGroups(product.id);
     setSelectedProduct(product);
-    setQty(existing ? existing.qty : 1);
-    setItemNotes(existing?.notes || '');
+    setComplementSelections({});
+    if (groups.length === 0) {
+      const existing = cart.lines.find((l) => l.productId === product.id);
+      setQty(existing ? existing.qty : 1);
+      setItemNotes(existing?.notes || '');
+    } else {
+      setQty(1);
+      setItemNotes('');
+    }
   };
+
+  const handleChangeComplementSelection = useCallback(
+    (groupId: string, optionId: string, nextQty: number) => {
+      setComplementSelections((prev) => {
+        const currentGroup = { ...(prev[groupId] || {}) };
+        const clampedQty = Math.max(0, Math.floor(nextQty));
+        if (clampedQty <= 0) {
+          delete currentGroup[optionId];
+        } else {
+          currentGroup[optionId] = clampedQty;
+        }
+        return {
+          ...prev,
+          [groupId]: currentGroup,
+        };
+      });
+    },
+    []
+  );
+
+  const handleSelectSingleComplement = useCallback(
+    (groupId: string, optionId: string) => {
+      const group = selectedProductGroups.find((g) => g.id === groupId);
+      setComplementSelections((prev) => {
+        const currentQty = prev[groupId]?.[optionId] || 0;
+        if (currentQty > 0 && group && !group.required) {
+          return {
+            ...prev,
+            [groupId]: {},
+          };
+        }
+        return {
+          ...prev,
+          [groupId]: { [optionId]: 1 },
+        };
+      });
+    },
+    [selectedProductGroups]
+  );
 
   const handleConfirmAddProduct = () => {
     if (!selectedProduct) return;
-    if (existingInCart) {
-      cart.updateLine(selectedProduct.id, qty, itemNotes.trim() || undefined);
+    if (!complementValidationSummary.allValid) return;
+
+    if (selectedProductGroups.length === 0 && existingInCart) {
+      cart.updateLine(
+        existingInCart.lineKey || selectedProduct.id,
+        qty,
+        itemNotes.trim() || undefined
+      );
       toast.success('Sacola atualizada!');
     } else {
-      cart.addLine(selectedProduct, qty, itemNotes.trim() || undefined);
+      cart.addLine(
+        selectedProduct,
+        qty,
+        itemNotes.trim() || undefined,
+        complementValidationSummary.selectedComplements.length > 0
+          ? complementValidationSummary.selectedComplements
+          : undefined
+      );
       toast.success(`${selectedProduct.name} adicionado à sacola!`);
     }
     setSelectedProduct(null);
     setQty(1);
     setItemNotes('');
+    setComplementSelections({});
   };
 
   const handleRemoveSelectedProduct = () => {
     if (!selectedProduct) return;
-    cart.removeLine(selectedProduct.id);
+    cart.removeLine(existingInCart?.lineKey || selectedProduct.id);
     toast.info(`${selectedProduct.name} removido da sacola.`);
     setSelectedProduct(null);
     setQty(1);
     setItemNotes('');
+    setComplementSelections({});
   };
 
   const isTableClosed =
@@ -425,6 +565,15 @@ export function PublicStorefrontView() {
           productId: l.productId,
           qty: l.qty,
           unitPrice: l.unitPrice,
+          ...(l.complements?.length
+            ? {
+                complements: l.complements.map((c) => ({
+                  groupId: c.groupId,
+                  optionId: c.optionId,
+                  qty: c.qty,
+                })),
+              }
+            : {}),
           notes: l.notes,
         })),
         customerName: data.firstName,
@@ -1161,8 +1310,11 @@ export function PublicStorefrontView() {
                   }}
                 >
                   {products.map((product) => {
-                    const lineInCart = cart.lines.find((l) => l.productId === product.id);
-                    const isInBag = Boolean(lineInCart && lineInCart.qty > 0);
+                    const productTotalQtyInCart = cart.lines
+                      .filter((l) => l.productId === product.id)
+                      .reduce((sum, l) => sum + l.qty, 0);
+                    const isInBag = productTotalQtyInCart > 0;
+                    const productGroups = getProductComplementGroups(product.id);
                     const canOrder = store.isOpen && !isTableBlocked;
 
                     return (
@@ -1404,7 +1556,9 @@ export function PublicStorefrontView() {
                                   }
                                   sx={{ fontWeight: 800 }}
                                 >
-                                  {fCurrency(product.salePrice)}
+                                  {productGroups.length > 0
+                                    ? `A partir de ${fCurrency(product.salePrice)}`
+                                    : fCurrency(product.salePrice)}
                                 </Typography>
                                 {product.promoActive &&
                                   product.originalPrice &&
@@ -1418,12 +1572,12 @@ export function PublicStorefrontView() {
                                   )}
                               </Stack>
 
-                              {isInBag && lineInCart && (
+                              {isInBag && (
                                 <Chip
                                   size="small"
                                   color="primary"
                                   icon={<Iconify icon="solar:bag-check-bold" width={14} />}
-                                  label={`${lineInCart.qty}x na sacola`}
+                                  label={`${productTotalQtyInCart}x na sacola`}
                                   sx={{
                                     height: 22,
                                     fontSize: 11,
@@ -1645,7 +1799,7 @@ export function PublicStorefrontView() {
         onClose={() => setSelectedProduct(null)}
         fullScreen={isMobile}
         fullWidth
-        maxWidth="xs"
+        maxWidth={selectedProductGroups.length > 0 ? 'sm' : 'xs'}
         PaperProps={{
           sx: isMobile
             ? {
@@ -1801,7 +1955,9 @@ export function PublicStorefrontView() {
               }
               sx={{ fontWeight: 700 }}
             >
-              {fCurrency(selectedProduct?.salePrice || 0)}
+              {selectedProductGroups.length > 0
+                ? `A partir de ${fCurrency(selectedProduct?.salePrice || 0)}`
+                : fCurrency(selectedProduct?.salePrice || 0)}
             </Typography>
             {selectedProduct?.promoActive &&
               selectedProduct?.originalPrice &&
@@ -1816,6 +1972,18 @@ export function PublicStorefrontView() {
           </Stack>
 
           <Divider sx={{ my: 2 }} />
+
+          {selectedProductGroups.length > 0 && (
+            <>
+              <ProductComplementsSelector
+                groups={selectedProductGroups}
+                selections={complementSelections}
+                onChangeSelection={handleChangeComplementSelection}
+                onSelectSingle={handleSelectSingleComplement}
+              />
+              <Divider sx={{ my: 2 }} />
+            </>
+          )}
 
           {/* Campo de Observações do Item (tamanho normal, sem small) */}
           <TextField
@@ -1841,6 +2009,22 @@ export function PublicStorefrontView() {
           }}
         >
           <Stack spacing={1} sx={{ width: '100%' }}>
+            {!complementValidationSummary.allValid && (
+              <Typography
+                variant="caption"
+                color="warning.main"
+                sx={{ fontWeight: 600, textAlign: 'center' }}
+              >
+                {complementValidationSummary.missingRequiredCount > 0
+                  ? `Faltam ${complementValidationSummary.missingRequiredCount} ${
+                      complementValidationSummary.missingRequiredCount === 1
+                        ? 'opção obrigatória'
+                        : 'opções obrigatórias'
+                    } para adicionar.`
+                  : 'Verifique os limites de seleção dos complementos.'}
+              </Typography>
+            )}
+
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ width: '100%' }}>
               <IncrementerButton
                 size="medium"
@@ -1854,15 +2038,16 @@ export function PublicStorefrontView() {
                 size="large"
                 variant="contained"
                 color="primary"
+                disabled={!complementValidationSummary.allValid}
                 onClick={handleConfirmAddProduct}
                 sx={{ flex: 1, height: 46, whiteSpace: 'nowrap', fontWeight: 700 }}
               >
-                {existingInCart ? 'Atualizar' : 'Adicionar'} •{' '}
-                {fCurrency((selectedProduct?.salePrice || 0) * qty)}
+                {selectedProductGroups.length === 0 && existingInCart ? 'Atualizar' : 'Adicionar'}{' '}
+                • {fCurrency(finalLineTotal)}
               </Button>
             </Stack>
 
-            {existingInCart && (
+            {selectedProductGroups.length === 0 && existingInCart && (
               <Button
                 size="small"
                 color="error"

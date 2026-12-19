@@ -12,6 +12,8 @@ import { fCurrency } from 'src/utils/format-number';
 
 import { Iconify } from 'src/components/iconify';
 
+import { formatComplementsSummaryText } from 'src/sections/inventory/product/complement-rules';
+
 import { formatSavedAddressLine } from '../public-customer-profile';
 
 import type { PublicCartLine } from '../public-cart-context';
@@ -217,37 +219,52 @@ export function CheckoutStepSummary({
         </Stack>
 
         <Stack spacing={1.25}>
-          {lines.map((line) => (
-            <Box key={line.productId}>
-              <Stack
-                direction="row"
-                justifyContent="space-between"
-                alignItems="flex-start"
-                spacing={2}
-              >
-                <Typography variant="body2" sx={{ flex: 1 }}>
-                  <Box component="span" sx={{ fontWeight: 700, mr: 0.75 }}>
-                    ({line.qty})
-                  </Box>
-                  {line.name}
-                </Typography>
+          {lines.map((line) => {
+            const lineId = line.lineKey || line.productId;
+            const complementsSummary = formatComplementsSummaryText(line.complements);
 
-                <Typography variant="subtitle2" sx={{ flexShrink: 0, fontWeight: 600 }}>
-                  {fCurrency(line.unitPrice * line.qty)}
-                </Typography>
-              </Stack>
-
-              {line.notes && (
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ display: 'block', pl: 3, mt: 0.25 }}
+            return (
+              <Box key={lineId}>
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="flex-start"
+                  spacing={2}
                 >
-                  Obs: {line.notes}
-                </Typography>
-              )}
-            </Box>
-          ))}
+                  <Typography variant="body2" sx={{ flex: 1 }}>
+                    <Box component="span" sx={{ fontWeight: 700, mr: 0.75 }}>
+                      ({line.qty})
+                    </Box>
+                    {line.name}
+                  </Typography>
+
+                  <Typography variant="subtitle2" sx={{ flexShrink: 0, fontWeight: 600 }}>
+                    {fCurrency(line.unitPrice * line.qty)}
+                  </Typography>
+                </Stack>
+
+                {complementsSummary && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: 'block', pl: 3, mt: 0.25 }}
+                  >
+                    + {complementsSummary}
+                  </Typography>
+                )}
+
+                {line.notes && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: 'block', pl: 3, mt: 0.25 }}
+                  >
+                    Obs: {line.notes}
+                  </Typography>
+                )}
+              </Box>
+            );
+          })}
         </Stack>
 
         {orderNotes?.trim() && (

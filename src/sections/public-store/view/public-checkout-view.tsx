@@ -484,12 +484,26 @@ export function PublicCheckoutView() {
     store?.deliveryArea,
   ]);
 
+  const productIdsWithRequiredComplements = useMemo(() => {
+    const set = new Set<string>();
+    (store?.complementGroups || []).forEach((g) => {
+      if (g.active === false || !g.required) return;
+      if (!g.options.some((o) => o.active)) return;
+      g.productIds.forEach((pid) => set.add(pid));
+    });
+    return set;
+  }, [store?.complementGroups]);
+
   const upsellProducts = useMemo(
     () =>
       (store?.products || [])
-        .filter((p) => !cart.lines.some((l) => l.productId === p.id))
+        .filter(
+          (p) =>
+            !cart.lines.some((l) => l.productId === p.id) &&
+            !productIdsWithRequiredComplements.has(p.id)
+        )
         .slice(0, 8),
-    [cart.lines, store?.products]
+    [cart.lines, productIdsWithRequiredComplements, store?.products]
   );
 
   const paymentLabel = useMemo(() => {
@@ -542,7 +556,12 @@ export function PublicCheckoutView() {
 
   const handleSaveLineNotes = () => {
     if (!editingLine) return;
-    cart.updateLine(editingLine.productId, editingLine.qty, editingLineNotes.trim() || undefined);
+    cart.updateLine(
+      editingLine.lineKey || editingLine.productId,
+      editingLine.qty,
+      editingLineNotes.trim() || undefined,
+      editingLine.complements
+    );
     setEditingLine(null);
     toast.success('Observação atualizada!');
   };
@@ -634,6 +653,15 @@ export function PublicCheckoutView() {
           productId: l.productId,
           qty: l.qty,
           unitPrice: l.unitPrice,
+          ...(l.complements?.length
+            ? {
+                complements: l.complements.map((c) => ({
+                  groupId: c.groupId,
+                  optionId: c.optionId,
+                  qty: c.qty,
+                })),
+              }
+            : {}),
           notes: l.notes,
         })),
         customerName: customerName.trim(),

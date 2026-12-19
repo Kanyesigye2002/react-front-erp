@@ -17,6 +17,8 @@ import { varAlpha } from 'src/theme/styles';
 
 import { Iconify } from 'src/components/iconify';
 
+import { formatComplementsSummaryText } from 'src/sections/inventory/product/complement-rules';
+
 import type { PublicCartLine } from '../public-cart-context';
 
 // ----------------------------------------------------------------------
@@ -31,8 +33,8 @@ export type CheckoutStepBagProps = {
   minOrderAmount?: number;
   orderNotes: string;
   onChangeOrderNotes: (val: string) => void;
-  onUpdateQty: (productId: string, qty: number) => void;
-  onRemoveLine: (productId: string) => void;
+  onUpdateQty: (lineKey: string, qty: number) => void;
+  onRemoveLine: (lineKey: string) => void;
   onEditNotes: (line: PublicCartLine) => void;
   onAddMoreItems: () => void;
   onQuickAddProduct: (product: PublicStorefrontProduct) => void;
@@ -66,168 +68,188 @@ export function CheckoutStepBag({
       {/* Lista de itens da sacola */}
       <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: 2 }}>
         <Stack divider={<Divider sx={{ borderStyle: 'dashed', my: 1.75 }} />}>
-          {lines.map((line) => (
-            <Stack key={line.productId} direction="row" spacing={1.5} alignItems="flex-start">
-              {/* Thumbnail 56x56 + badge verde de editar observação */}
-              <Box sx={{ position: 'relative', flexShrink: 0 }}>
-                <Box
-                  sx={{
-                    width: 56,
-                    height: 56,
-                    borderRadius: 1.5,
-                    overflow: 'hidden',
-                    bgcolor: 'background.neutral',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    border: (theme) =>
-                      `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.16)}`,
-                  }}
-                >
-                  {line.imageUrl ? (
-                    <Box
-                      component="img"
-                      src={line.imageUrl}
-                      alt={line.name}
-                      sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <Iconify
-                      icon="solar:bag-smile-bold-duotone"
-                      width={26}
-                      sx={{ color: 'text.disabled' }}
-                    />
-                  )}
-                </Box>
+          {lines.map((line) => {
+            const lineId = line.lineKey || line.productId;
+            const complementsSummary = formatComplementsSummaryText(line.complements);
 
-                <IconButton
-                  size="small"
-                  aria-label="Editar observação do item"
-                  onClick={() => onEditNotes(line)}
-                  sx={{
-                    position: 'absolute',
-                    top: -6,
-                    right: -6,
-                    width: 22,
-                    height: 22,
-                    bgcolor: 'success.main',
-                    color: 'common.white',
-                    boxShadow: (theme) => theme.customShadows.z4,
-                    '&:hover': { bgcolor: 'success.dark' },
-                  }}
-                >
-                  <Iconify icon="solar:pen-bold" width={12} />
-                </IconButton>
-              </Box>
-
-              {/* Informações + controles */}
-              <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0.5}>
-                <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1}>
-                  <Typography
-                    variant="subtitle2"
+            return (
+              <Stack key={lineId} direction="row" spacing={1.5} alignItems="flex-start">
+                {/* Thumbnail 56x56 + badge verde de editar observação */}
+                <Box sx={{ position: 'relative', flexShrink: 0 }}>
+                  <Box
                     sx={{
-                      fontWeight: 700,
-                      lineHeight: 1.35,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
+                      width: 56,
+                      height: 56,
+                      borderRadius: 1.5,
                       overflow: 'hidden',
+                      bgcolor: 'background.neutral',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: (theme) =>
+                        `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.16)}`,
                     }}
                   >
-                    {line.name}
-                  </Typography>
+                    {line.imageUrl ? (
+                      <Box
+                        component="img"
+                        src={line.imageUrl}
+                        alt={line.name}
+                        sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <Iconify
+                        icon="solar:bag-smile-bold-duotone"
+                        width={26}
+                        sx={{ color: 'text.disabled' }}
+                      />
+                    )}
+                  </Box>
 
                   <IconButton
                     size="small"
-                    aria-label="Remover item"
-                    onClick={() => onRemoveLine(line.productId)}
-                    sx={{ color: 'text.disabled', mt: -0.5, mr: -0.5, flexShrink: 0 }}
+                    aria-label="Editar observação do item"
+                    onClick={() => onEditNotes(line)}
+                    sx={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -6,
+                      width: 22,
+                      height: 22,
+                      bgcolor: 'success.main',
+                      color: 'common.white',
+                      boxShadow: (theme) => theme.customShadows.z4,
+                      '&:hover': { bgcolor: 'success.dark' },
+                    }}
                   >
-                    <Iconify icon="mingcute:close-line" width={16} />
+                    <Iconify icon="solar:pen-bold" width={12} />
                   </IconButton>
-                </Stack>
+                </Box>
 
-                {line.notes && (
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    Obs: {line.notes}
-                  </Typography>
-                )}
-
-                <Stack
-                  direction="row"
-                  alignItems="center"
-                  justifyContent="space-between"
-                  sx={{ pt: 0.5 }}
-                >
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                    {fCurrency(line.unitPrice * line.qty)}
-                  </Typography>
-
-                  {/* Pill compacto [trash/minus] qty [+] */}
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    spacing={0.5}
-                    sx={{
-                      px: 0.5,
-                      py: 0.25,
-                      borderRadius: 10,
-                      border: (theme) =>
-                        `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.24)}`,
-                      bgcolor: 'background.neutral',
-                    }}
-                  >
-                    <IconButton
-                      size="small"
-                      aria-label={line.qty <= 1 ? 'Remover item' : 'Diminuir quantidade'}
-                      onClick={() => {
-                        if (line.qty <= 1) {
-                          onRemoveLine(line.productId);
-                        } else {
-                          onUpdateQty(line.productId, line.qty - 1);
-                        }
-                      }}
-                      sx={{
-                        width: 26,
-                        height: 26,
-                        color: line.qty <= 1 ? 'error.main' : 'text.primary',
-                      }}
-                    >
-                      <Iconify
-                        icon={line.qty <= 1 ? 'solar:trash-bin-trash-bold' : 'eva:minus-fill'}
-                        width={15}
-                      />
-                    </IconButton>
-
+                {/* Informações + controles */}
+                <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0.5}>
+                  <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1}>
                     <Typography
                       variant="subtitle2"
-                      sx={{ minWidth: 20, textAlign: 'center', fontWeight: 700 }}
+                      sx={{
+                        fontWeight: 700,
+                        lineHeight: 1.35,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
                     >
-                      {line.qty}
+                      {line.name}
                     </Typography>
 
                     <IconButton
                       size="small"
-                      aria-label="Aumentar quantidade"
-                      onClick={() => onUpdateQty(line.productId, line.qty + 1)}
-                      sx={{ width: 26, height: 26, color: 'primary.main' }}
+                      aria-label="Remover item"
+                      onClick={() => onRemoveLine(lineId)}
+                      sx={{ color: 'text.disabled', mt: -0.5, mr: -0.5, flexShrink: 0 }}
                     >
-                      <Iconify icon="eva:plus-fill" width={15} />
+                      <Iconify icon="mingcute:close-line" width={16} />
                     </IconButton>
+                  </Stack>
+
+                  {complementsSummary && (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{
+                        display: '-webkit-box',
+                        WebkitLineClamp: 3,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      + {complementsSummary}
+                    </Typography>
+                  )}
+
+                  {line.notes && (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      Obs: {line.notes}
+                    </Typography>
+                  )}
+
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    justifyContent="space-between"
+                    sx={{ pt: 0.5 }}
+                  >
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                      {fCurrency(line.unitPrice * line.qty)}
+                    </Typography>
+
+                    {/* Pill compacto [trash/minus] qty [+] */}
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      spacing={0.5}
+                      sx={{
+                        px: 0.5,
+                        py: 0.25,
+                        borderRadius: 10,
+                        border: (theme) =>
+                          `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.24)}`,
+                        bgcolor: 'background.neutral',
+                      }}
+                    >
+                      <IconButton
+                        size="small"
+                        aria-label={line.qty <= 1 ? 'Remover item' : 'Diminuir quantidade'}
+                        onClick={() => {
+                          if (line.qty <= 1) {
+                            onRemoveLine(lineId);
+                          } else {
+                            onUpdateQty(lineId, line.qty - 1);
+                          }
+                        }}
+                        sx={{
+                          width: 26,
+                          height: 26,
+                          color: line.qty <= 1 ? 'error.main' : 'text.primary',
+                        }}
+                      >
+                        <Iconify
+                          icon={line.qty <= 1 ? 'solar:trash-bin-trash-bold' : 'eva:minus-fill'}
+                          width={15}
+                        />
+                      </IconButton>
+
+                      <Typography
+                        variant="subtitle2"
+                        sx={{ minWidth: 20, textAlign: 'center', fontWeight: 700 }}
+                      >
+                        {line.qty}
+                      </Typography>
+
+                      <IconButton
+                        size="small"
+                        aria-label="Aumentar quantidade"
+                        onClick={() => onUpdateQty(lineId, line.qty + 1)}
+                        sx={{ width: 26, height: 26, color: 'primary.main' }}
+                      >
+                        <Iconify icon="eva:plus-fill" width={15} />
+                      </IconButton>
+                    </Stack>
                   </Stack>
                 </Stack>
               </Stack>
-            </Stack>
-          ))}
+            );
+          })}
         </Stack>
 
         <Divider sx={{ my: 2 }} />
