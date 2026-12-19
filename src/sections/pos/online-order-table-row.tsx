@@ -6,11 +6,13 @@ import type {
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
+import Tooltip from '@mui/material/Tooltip';
 import TableRow from '@mui/material/TableRow';
 import Checkbox from '@mui/material/Checkbox';
 import MenuList from '@mui/material/MenuList';
 import MenuItem from '@mui/material/MenuItem';
 import TableCell from '@mui/material/TableCell';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import ListItemText from '@mui/material/ListItemText';
 
@@ -48,6 +50,8 @@ type Props = {
   onAccept: () => void;
   onReject: () => void;
   onChangeStatus: (next: SelectableStatus) => void;
+  onPrintOrder: (order: OnlineOrder) => void;
+  onOpenFiscalNote: (order: OnlineOrder) => void;
   visibleColumns?: Record<string, boolean>;
 };
 
@@ -59,6 +63,8 @@ export function OnlineOrderTableRow({
   onAccept,
   onReject,
   onChangeStatus,
+  onPrintOrder,
+  onOpenFiscalNote,
   visibleColumns,
 }: Props) {
   const { t } = useTranslate('common');
@@ -205,37 +211,68 @@ export function OnlineOrderTableRow({
 
         {isVisible('actions') && (
           <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-            {row.status === 'pending' ? (
-              <Stack direction="row" spacing={1} justifyContent="flex-end">
-                <Button
-                  size="small"
-                  variant="contained"
-                  disabled={busy}
-                  onClick={onAccept}
-                >
-                  {t('onlineOrders.accept')}
-                </Button>
-                <Button
-                  size="small"
-                  color="error"
-                  variant="outlined"
-                  disabled={busy}
-                  onClick={onReject}
-                >
-                  {t('onlineOrders.reject')}
-                </Button>
-              </Stack>
-            ) : row.saleId ? (
-              <Button
-                size="small"
-                variant="soft"
-                color="primary"
-                onClick={() => router.push(paths.dashboard.pos.saleDetails(row.saleId!))}
-                endIcon={<Iconify icon="eva:arrow-ios-forward-fill" width={16} />}
+            <Stack direction="row" spacing={0.75} justifyContent="flex-end" alignItems="center">
+              <Tooltip
+                title={t('onlineOrders.actions.printOrder', { defaultValue: 'Imprimir Pedido' })}
               >
-                {t('onlineOrders.viewSale')}
-              </Button>
-            ) : null}
+                <IconButton size="small" disabled={busy} onClick={() => onPrintOrder(row)}>
+                  <Iconify icon="solar:printer-minimalistic-bold" width={18} />
+                </IconButton>
+              </Tooltip>
+
+              <Tooltip
+                title={
+                  row.saleId
+                    ? t('onlineOrders.actions.fiscalNote', { defaultValue: 'Nota Fiscal (NFC-e)' })
+                    : t('onlineOrders.actions.fiscalNoteDisabledHint', {
+                        defaultValue: 'Aceite o pedido para emitir/imprimir a Nota Fiscal',
+                      })
+                }
+              >
+                <span>
+                  <IconButton
+                    size="small"
+                    color="primary"
+                    disabled={busy || !row.saleId}
+                    onClick={() => onOpenFiscalNote(row)}
+                  >
+                    <Iconify icon="solar:document-text-bold" width={18} />
+                  </IconButton>
+                </span>
+              </Tooltip>
+
+              {row.status === 'pending' ? (
+                <>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    disabled={busy}
+                    onClick={onAccept}
+                  >
+                    {t('onlineOrders.accept')}
+                  </Button>
+                  <Button
+                    size="small"
+                    color="error"
+                    variant="outlined"
+                    disabled={busy}
+                    onClick={onReject}
+                  >
+                    {t('onlineOrders.reject')}
+                  </Button>
+                </>
+              ) : row.saleId ? (
+                <Button
+                  size="small"
+                  variant="soft"
+                  color="primary"
+                  onClick={() => router.push(paths.dashboard.pos.saleDetails(row.saleId!))}
+                  endIcon={<Iconify icon="eva:arrow-ios-forward-fill" width={16} />}
+                >
+                  {t('onlineOrders.viewSale')}
+                </Button>
+              ) : null}
+            </Stack>
           </TableCell>
         )}
       </TableRow>

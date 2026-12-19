@@ -36,9 +36,9 @@ import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 
 import { useTranslate } from 'src/locales';
 import { varAlpha } from 'src/theme/styles';
-import { getSale } from 'src/api/firestore/sales';
 import { DashboardContent } from 'src/layouts/dashboard';
 import { getEnterprise } from 'src/api/firestore/platform';
+import { getSale, issueSaleNfce } from 'src/api/firestore/sales';
 import {
   acceptOnlineOrderCf,
   rejectOnlineOrderCf,
@@ -68,12 +68,14 @@ import {
   TablePaginationCustom,
 } from 'src/components/table';
 
+import { simulateSefazNfceForSale } from 'src/sections/fiscal/sefaz-simulator-client';
 import { getFulfillmentLabel } from 'src/sections/public-store/order-progress-stepper';
 
 import { useAuthContext } from 'src/auth/hooks';
 
 import { ReceiptDialog } from '../receipt-dialog';
 import { OnlineOrderTableRow } from '../online-order-table-row';
+import { OrderTicketPrintDialog } from '../order-ticket/order-ticket-print-dialog';
 import { OnlineOrderKanbanBoard } from '../online-order-kanban/online-order-kanban-board';
 import { OnlineOrderRejectDialog } from '../online-order-kanban/online-order-reject-dialog';
 import { OnlineOrderDetailsDrawer } from '../online-order-kanban/online-order-details-drawer';
@@ -190,6 +192,9 @@ export function OnlineOrderListView() {
   const [rejectTarget, setRejectTarget] = useState<OnlineOrder | null>(null);
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
   const [receiptAutoPrint, setReceiptAutoPrint] = useState(false);
+  const [issuingNfce, setIssuingNfce] = useState(false);
+  const [ticketOrder, setTicketOrder] = useState<OnlineOrder | null>(null);
+  const [ticketAutoPrint, setTicketAutoPrint] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
@@ -319,13 +324,46 @@ export function OnlineOrderListView() {
     [enterpriseId]
   );
 
-  const handlePrintReceipt = useCallback(
+  const handlePrintOrder = useCallback((order: OnlineOrder) => {
+    setTicketAutoPrint(false);
+    setTicketOrder(order);
+  }, []);
+
+  const handleOpenFiscalNote = useCallback(
     (order: OnlineOrder) => {
       if (!order.saleId) return;
       openReceiptForSaleId(order.saleId, false);
     },
     [openReceiptForSaleId]
   );
+
+  const handleIssueNfceFromReceipt = useCallback(async () => {
+    if (!enterpriseId || !receiptSale) return;
+    setIssuingNfce(true);
+    try {
+      const shouldSimulate =
+        !enterprise ||
+        enterprise.fiscalIssuerProvider === 'sefaz-simulator' ||
+        !enterprise.hasFiscalSecrets;
+
+      if (shouldSimulate && enterprise) {
+        const sim = await simulateSefazNfceForSale(enterpriseId, receiptSale, enterprise);
+        toast.success(
+          `NFC-e simulada #${sim.nfceNumber} gerada (UF ${enterprise.state || 'PR'} — sem A1)!`
+        );
+      } else {
+        await issueSaleNfce(enterpriseId, receiptSale);
+        toast.success(t('fiscal.issueSuccess'));
+      }
+      const updated = await getSale(enterpriseId, receiptSale.id);
+      if (updated) setReceiptSale(updated);
+    } catch (error) {
+      console.error(error);
+      toast.error(getFirebaseErrorMessage(error, t('fiscal.issueError')));
+    } finally {
+      setIssuingNfce(false);
+    }
+  }, [enterpriseId, receiptSale, enterprise, t]);
 
   // 4 Indicadores Analíticos (Padrão /dashboard/pos/sales)
   const pendingRows = useMemo(() => rows.filter((r) => r.status === 'pending'), [rows]);
@@ -523,10 +561,14 @@ export function OnlineOrderListView() {
       setBusyId(orderId);
       setOptimisticMap((prev) => ({ ...prev, [orderId]: 'preparing' }));
       try {
-        const { saleId } = await acceptOnlineOrderCf(enterpriseId, orderId);
+        await acceptOnlineOrderCf(enterpriseId, orderId);
         toast.success(t('onlineOrders.acceptSuccess'));
-        if (autoPrintOnAccept && saleId) {
-          openReceiptForSaleId(saleId, true);
+        if (autoPrintOnAccept) {
+          const accepted = rows.find((r) => r.id === orderId);
+          if (accepted) {
+            setTicketAutoPrint(true);
+            setTicketOrder(accepted);
+          }
         }
       } catch (error) {
         clearOptimistic(orderId);
@@ -535,7 +577,7 @@ export function OnlineOrderListView() {
         setBusyId(null);
       }
     },
-    [autoPrintOnAccept, clearOptimistic, enterpriseId, openReceiptForSaleId, t]
+    [autoPrintOnAccept, clearOptimistic, enterpriseId, rows, t]
   );
 
   const handleConfirmReject = useCallback(
@@ -919,7 +961,8 @@ export function OnlineOrderListView() {
               onAccept={handleAccept}
               onRequestReject={(order) => setRejectTarget(order)}
               onChangeStatus={handleChangeStatus}
-              onPrintReceipt={handlePrintReceipt}
+              onPrintOrder={handlePrintOrder}
+              onOpenFiscalNote={handleOpenFiscalNote}
             />
           </Box>
         </Stack>
@@ -1091,6 +1134,8 @@ export function OnlineOrderListView() {
                           onAccept={() => handleAccept(row.id)}
                           onReject={() => setRejectTarget(row)}
                           onChangeStatus={(next) => handleChangeStatus(row.id, next)}
+                          onPrintOrder={handlePrintOrder}
+                          onOpenFiscalNote={handleOpenFiscalNote}
                           visibleColumns={visibleColumns}
                         />
                       ))}
@@ -1131,7 +1176,8 @@ export function OnlineOrderListView() {
         onAccept={handleAccept}
         onRequestReject={(order) => setRejectTarget(order)}
         onChangeStatus={handleChangeStatus}
-        onPrintReceipt={handlePrintReceipt}
+        onPrintOrder={handlePrintOrder}
+        onOpenFiscalNote={handleOpenFiscalNote}
         onSaveInternalNotes={handleSaveInternalNotes}
       />
 
@@ -1144,7 +1190,22 @@ export function OnlineOrderListView() {
         onConfirm={handleConfirmReject}
       />
 
-      {/* Modal de Impressão da Comanda (ReceiptDialog) */}
+      {/* Modal de Impressão da Notinha (Cupom Não Fiscal) */}
+      {ticketOrder && (
+        <OrderTicketPrintDialog
+          open={Boolean(ticketOrder)}
+          onClose={() => {
+            setTicketOrder(null);
+            setTicketAutoPrint(false);
+          }}
+          order={ticketOrder}
+          enterprise={enterprise}
+          autoPrint={ticketAutoPrint}
+          onAutoPrintDone={() => setTicketAutoPrint(false)}
+        />
+      )}
+
+      {/* Modal de Nota Fiscal / DANFE NFC-e (ReceiptDialog) */}
       {receiptSale && (
         <ReceiptDialog
           open={Boolean(receiptSale)}
@@ -1154,6 +1215,8 @@ export function OnlineOrderListView() {
           }}
           sale={receiptSale}
           enterprise={enterprise}
+          onIssueNfce={handleIssueNfceFromReceipt}
+          issuingNfce={issuingNfce}
           autoPrint={receiptAutoPrint}
           onAutoPrintDone={() => setReceiptAutoPrint(false)}
         />

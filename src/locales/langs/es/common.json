@@ -627,6 +627,11 @@
     "reject": "Rechazar",
     "viewSale": "Ver venta",
     "acceptSuccess": "Pedido aceptado y venta creada",
+    "actions": {
+      "printOrder": "Imprimir Pedido",
+      "fiscalNote": "Nota Fiscal",
+      "fiscalNoteDisabledHint": "Acepte el pedido para emitir/imprimir la nota fiscal"
+    },
     "acceptError": "No se pudo aceptar el pedido",
     "rejectSuccess": "Pedido rechazado",
     "rejectError": "No se pudo rechazar el pedido",
@@ -1162,5 +1167,39 @@
     "font": "Fuente",
     "family": "Familia",
     "size": "Tamaño"
+  },
+  "orderTicket": {
+    "config": {
+      "title": "Comanda (Cupón No Fiscal)",
+      "subheader": "Configura la impresión térmica operativa para Cocina, Repartidor y Cliente (80mm o 58mm).",
+      "paperWidth": "Ancho del papel",
+      "defaultPrintMode": "Predeterminado al imprimir / aceptar pedido",
+      "boldText": "Negrita reforzada",
+      "highlightInverted": "Destaque invertido (barra negra)",
+      "resetDefault": "Restaurar predeterminado",
+      "resetDone": "Perfil restaurado. Haz clic en Guardar Comanda para aplicar.",
+      "save": "Guardar Comanda",
+      "saveSuccess": "¡Configuración de comanda guardada!",
+      "saveError": "Error al guardar la configuración de comanda"
+    },
+    "profiles": {
+      "delivery": "Copia Pedido / Repartidor",
+      "kitchen": "Copia Cocina"
+    },
+    "modes": {
+      "both": "Ambas (Pedido + Cocina)",
+      "delivery": "Pedido / Repartidor",
+      "kitchen": "Cocina"
+    },
+    "preview": {
+      "title": "Vista previa",
+      "printTest": "Probar",
+      "hint": "Pedido de ejemplo en papel térmico. Los cambios se reflejan en vivo."
+    },
+    "printDialog": {
+      "title": "Imprimir Pedido (Comanda)",
+      "print": "Imprimir",
+      "cutLine": "Corte térmico — Copia Cocina"
+    }
   }
 }

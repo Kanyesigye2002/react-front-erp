@@ -627,6 +627,11 @@
     "reject": "Recusar",
     "viewSale": "Ver venda",
     "acceptSuccess": "Pedido aceito e venda criada",
+    "actions": {
+      "printOrder": "Imprimir Pedido",
+      "fiscalNote": "Nota Fiscal",
+      "fiscalNoteDisabledHint": "Aceite o pedido para emitir/imprimir a Nota Fiscal"
+    },
     "acceptError": "Não foi possível aceitar o pedido",
     "rejectSuccess": "Pedido recusado",
     "rejectError": "Não foi possível recusar o pedido",
@@ -950,7 +955,7 @@
     },
     "fields": {
       "code": "Código",
-      "rawProduct": "Matéria-prima (Insumo)",
+      "rawProduct": "Insumos",
       "rawBatch": "Lote de origem (opcional)",
       "noBatch": "Sem lote específico (custo manual)",
       "supplier": "Fornecedor de origem (opcional)",
@@ -1161,5 +1166,39 @@
     "font": "Fonte",
     "family": "Família",
     "size": "Tamanho"
+  },
+  "orderTicket": {
+    "config": {
+      "title": "Notinha (Cupom Não Fiscal)",
+      "subheader": "Configure a impressão operacional para Cozinha, Entregador e Cliente em bobina 80mm ou 58mm.",
+      "paperWidth": "Largura da bobina",
+      "defaultPrintMode": "Padrão ao imprimir / aceitar pedido",
+      "boldText": "Negrito reforçado (melhor leitura térmica)",
+      "highlightInverted": "Destaque invertido (tarja preta)",
+      "resetDefault": "Restaurar padrão",
+      "resetDone": "Perfil restaurado para o padrão. Clique em Salvar Notinha para aplicar.",
+      "save": "Salvar Notinha",
+      "saveSuccess": "Configuração da Notinha salva com sucesso!",
+      "saveError": "Erro ao salvar configuração da Notinha"
+    },
+    "profiles": {
+      "delivery": "Via Pedido / Entregador",
+      "kitchen": "Via Cozinha"
+    },
+    "modes": {
+      "both": "Ambas (Pedido + Cozinha)",
+      "delivery": "Pedido / Entregador",
+      "kitchen": "Cozinha"
+    },
+    "preview": {
+      "title": "Prévia da notinha",
+      "printTest": "Testar",
+      "hint": "Pedido de exemplo em papel térmico. Alterações refletem ao vivo."
+    },
+    "printDialog": {
+      "title": "Imprimir Pedido (Notinha)",
+      "print": "Imprimir",
+      "cutLine": "Corte térmico — Via Cozinha"
+    }
   }
 }

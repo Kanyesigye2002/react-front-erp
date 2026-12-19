@@ -65,7 +65,8 @@ type Props = {
     orderId: string,
     next: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
   ) => void;
-  onPrintReceipt: (order: OnlineOrder) => void;
+  onPrintOrder: (order: OnlineOrder) => void;
+  onOpenFiscalNote: (order: OnlineOrder) => void;
   onSaveInternalNotes: (orderId: string, notes: string) => Promise<void>;
 };
 
@@ -79,7 +80,8 @@ export function OnlineOrderDetailsDrawer({
   onAccept,
   onRequestReject,
   onChangeStatus,
-  onPrintReceipt,
+  onPrintOrder,
+  onOpenFiscalNote,
   onSaveInternalNotes,
 }: Props) {
   const { t } = useTranslate('common');
@@ -564,6 +566,41 @@ export function OnlineOrderDetailsDrawer({
         )}
 
         <Stack direction="row" spacing={1}>
+          <Button
+            fullWidth
+            variant="soft"
+            color="inherit"
+            onClick={() => onPrintOrder(order)}
+            startIcon={<Iconify icon="solar:printer-minimalistic-bold" />}
+          >
+            {t('onlineOrders.actions.printOrder', { defaultValue: 'Imprimir Pedido' })}
+          </Button>
+
+          <Tooltip
+            title={
+              order.saleId
+                ? ''
+                : t('onlineOrders.actions.fiscalNoteDisabledHint', {
+                    defaultValue: 'Aceite o pedido para emitir/imprimir a Nota Fiscal',
+                  })
+            }
+          >
+            <Box sx={{ width: '100%' }}>
+              <Button
+                fullWidth
+                variant="soft"
+                color="primary"
+                disabled={!order.saleId}
+                onClick={() => onOpenFiscalNote(order)}
+                startIcon={<Iconify icon="solar:document-text-bold" />}
+              >
+                {t('onlineOrders.actions.fiscalNote', { defaultValue: 'Nota Fiscal' })}
+              </Button>
+            </Box>
+          </Tooltip>
+        </Stack>
+
+        <Stack direction="row" spacing={1}>
           {order.status === 'pending' && (
             <Button
               fullWidth
@@ -578,26 +615,15 @@ export function OnlineOrderDetailsDrawer({
           )}
 
           {order.saleId && (
-            <>
-              <Button
-                fullWidth
-                variant="soft"
-                color="inherit"
-                onClick={() => onPrintReceipt(order)}
-                startIcon={<Iconify icon="solar:printer-minimalistic-bold" />}
-              >
-                {t('onlineOrders.kanban.actions.printReceipt')}
-              </Button>
-              <Button
-                fullWidth
-                variant="soft"
-                color="primary"
-                onClick={() => router.push(paths.dashboard.pos.saleDetails(order.saleId!))}
-                endIcon={<Iconify icon="eva:arrow-ios-forward-fill" width={16} />}
-              >
-                {t('onlineOrders.kanban.actions.viewSale')}
-              </Button>
-            </>
+            <Button
+              fullWidth
+              variant="outlined"
+              color="inherit"
+              onClick={() => router.push(paths.dashboard.pos.saleDetails(order.saleId!))}
+              endIcon={<Iconify icon="eva:arrow-ios-forward-fill" width={16} />}
+            >
+              {t('onlineOrders.kanban.actions.viewSale')}
+            </Button>
           )}
         </Stack>
       </Stack>

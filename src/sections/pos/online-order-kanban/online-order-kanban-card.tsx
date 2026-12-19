@@ -87,7 +87,8 @@ type CardContentProps = {
     orderId: string,
     next: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
   ) => void;
-  onPrintReceipt?: (order: OnlineOrder) => void;
+  onPrintOrder?: (order: OnlineOrder) => void;
+  onOpenFiscalNote?: (order: OnlineOrder) => void;
 };
 
 export const OnlineOrderKanbanCardContent = memo(
@@ -102,7 +103,8 @@ export const OnlineOrderKanbanCardContent = memo(
     onAccept,
     onRequestReject,
     onChangeStatus,
-    onPrintReceipt,
+    onPrintOrder,
+    onOpenFiscalNote,
   }: CardContentProps) => {
     const { t } = useTranslate('common');
     const theme = useTheme();
@@ -462,26 +464,53 @@ export const OnlineOrderKanbanCardContent = memo(
             </Tooltip>
           )}
 
-          {order.saleId && columnId !== 'pending' && (
-            <Tooltip title={t('onlineOrders.kanban.actions.printReceipt')}>
+          <Tooltip title={t('onlineOrders.actions.printOrder', { defaultValue: 'Imprimir Pedido' })}>
+            <IconButton
+              size="small"
+              color="default"
+              disabled={busy}
+              onClick={(e) => {
+                e.stopPropagation();
+                onPrintOrder?.(order);
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              sx={{
+                border: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.24)}`,
+                borderRadius: 1,
+              }}
+            >
+              <Iconify icon="solar:printer-minimalistic-bold" width={18} />
+            </IconButton>
+          </Tooltip>
+
+          <Tooltip
+            title={
+              order.saleId
+                ? t('onlineOrders.actions.fiscalNote', { defaultValue: 'Nota Fiscal (NFC-e)' })
+                : t('onlineOrders.actions.fiscalNoteDisabledHint', {
+                    defaultValue: 'Aceite o pedido para emitir/imprimir a Nota Fiscal',
+                  })
+            }
+          >
+            <span>
               <IconButton
                 size="small"
-                color="default"
-                disabled={busy}
+                color="primary"
+                disabled={busy || !order.saleId}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onPrintReceipt?.(order);
+                  if (order.saleId) onOpenFiscalNote?.(order);
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
                 sx={{
-                  border: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.24)}`,
+                  border: `1px solid ${varAlpha(theme.vars.palette.primary.mainChannel, 0.28)}`,
                   borderRadius: 1,
                 }}
               >
-                <Iconify icon="solar:printer-minimalistic-bold" width={18} />
+                <Iconify icon="solar:document-text-bold" width={18} />
               </IconButton>
-            </Tooltip>
-          )}
+            </span>
+          </Tooltip>
         </Stack>
       </Stack>
     );

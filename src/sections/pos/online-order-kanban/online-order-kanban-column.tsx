@@ -60,7 +60,8 @@ type Props = {
     orderId: string,
     next: 'preparing' | 'ready' | 'out_for_delivery' | 'delivered'
   ) => void;
-  onPrintReceipt: (order: OnlineOrder) => void;
+  onPrintOrder: (order: OnlineOrder) => void;
+  onOpenFiscalNote: (order: OnlineOrder) => void;
 };
 
 export function OnlineOrderKanbanColumn({
@@ -77,7 +78,8 @@ export function OnlineOrderKanbanColumn({
   onAccept,
   onRequestReject,
   onChangeStatus,
-  onPrintReceipt,
+  onPrintOrder,
+  onOpenFiscalNote,
 }: Props) {
   const { t } = useTranslate('common');
   const theme = useTheme();
@@ -239,7 +241,8 @@ export function OnlineOrderKanbanColumn({
                 onAccept={onAccept}
                 onRequestReject={onRequestReject}
                 onChangeStatus={onChangeStatus}
-                onPrintReceipt={onPrintReceipt}
+                onPrintOrder={onPrintOrder}
+                onOpenFiscalNote={onOpenFiscalNote}
               />
             ))
           )}

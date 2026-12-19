@@ -627,6 +627,11 @@
     "reject": "Reject",
     "viewSale": "View sale",
     "acceptSuccess": "Order accepted and sale created",
+    "actions": {
+      "printOrder": "Print Order",
+      "fiscalNote": "Fiscal Receipt",
+      "fiscalNoteDisabledHint": "Accept the order to issue/print the fiscal receipt"
+    },
     "acceptError": "Could not accept the order",
     "rejectSuccess": "Order rejected",
     "rejectError": "Could not reject the order",
@@ -1162,5 +1167,39 @@
     "font": "Font",
     "family": "Family",
     "size": "Size"
+  },
+  "orderTicket": {
+    "config": {
+      "title": "Order Ticket (Non-Fiscal Receipt)",
+      "subheader": "Configure operational thermal printing for Kitchen, Driver, and Customer (80mm or 58mm).",
+      "paperWidth": "Paper width",
+      "defaultPrintMode": "Default when printing / accepting order",
+      "boldText": "Bold thermal text",
+      "highlightInverted": "Inverted highlight banners",
+      "resetDefault": "Reset default",
+      "resetDone": "Profile restored to default. Click Save Ticket to apply.",
+      "save": "Save Ticket",
+      "saveSuccess": "Order ticket settings saved!",
+      "saveError": "Failed to save order ticket settings"
+    },
+    "profiles": {
+      "delivery": "Order / Driver Copy",
+      "kitchen": "Kitchen Copy"
+    },
+    "modes": {
+      "both": "Both (Order + Kitchen)",
+      "delivery": "Order / Driver",
+      "kitchen": "Kitchen"
+    },
+    "preview": {
+      "title": "Ticket preview",
+      "printTest": "Test print",
+      "hint": "Sample order on thermal paper. Changes update live."
+    },
+    "printDialog": {
+      "title": "Print Order Ticket",
+      "print": "Print",
+      "cutLine": "Thermal cut — Kitchen Copy"
+    }
   }
 }
