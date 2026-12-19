@@ -53,6 +53,7 @@ import {
 import { useAuthContext } from 'src/auth/hooks';
 
 import { ProductTableRow } from '../product-table-row';
+import { ComplementListPanel } from '../complement-list-panel';
 import { ProductImportDialog } from '../product-import-dialog';
 import { ProductBulkFiscalDialog } from '../product-bulk-fiscal-dialog';
 
@@ -99,6 +100,8 @@ export function ProductListView() {
 
   const enterpriseId = user?.enterpriseId as string | undefined;
 
+  const [activeTab, setActiveTab] = useState<'products' | 'complements'>('products');
+  const [complementCreateTrigger, setComplementCreateTrigger] = useState(0);
   const [loading, setLoading] = useState(true);
   const [tableData, setTableData] = useState<Product[]>([]);
   const [statusFilter, setStatusFilter] = useState<
@@ -302,46 +305,67 @@ export function ProductListView() {
             { name: t('products.listHeading', { defaultValue: 'Lista de Produtos' }) },
           ]}
           action={
-            <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+            activeTab === 'products' ? (
+              <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<Iconify icon="solar:cloud-upload-bold-duotone" />}
+                  onClick={importDialog.onTrue}
+                >
+                  Importar / Exportar
+                </Button>
+                <Button
+                  variant="soft"
+                  color="info"
+                  startIcon={<Iconify icon="solar:magic-stick-3-bold" />}
+                  onClick={async () => {
+                    if (!enterpriseId) return;
+                    try {
+                      await seedDemoErpCatalog(enterpriseId);
+                      toast.success(
+                        'Catálogo demo carregado: açaí, peixe, tapioca, frango, Bragança, piraíba, charge (beneficiamento), combos, fornecedor e lotes.'
+                      );
+                      await loadProducts();
+                    } catch (error) {
+                      toast.error(getFirebaseErrorMessage(error, 'Erro ao carregar produtos demo'));
+                    }
+                  }}
+                >
+                  Produtos de Teste
+                </Button>
+                <Button
+                  component={RouterLink}
+                  href={paths.dashboard.products.create}
+                  variant="contained"
+                  startIcon={<Iconify icon="mingcute:add-line" />}
+                >
+                  {t('products.newProduct', { defaultValue: 'Novo produto' })}
+                </Button>
+              </Stack>
+            ) : (
               <Button
-                variant="outlined"
-                color="inherit"
-                startIcon={<Iconify icon="solar:cloud-upload-bold-duotone" />}
-                onClick={importDialog.onTrue}
-              >
-                Importar / Exportar
-              </Button>
-              <Button
-                variant="soft"
-                color="info"
-                startIcon={<Iconify icon="solar:magic-stick-3-bold" />}
-                onClick={async () => {
-                  if (!enterpriseId) return;
-                  try {
-                    await seedDemoErpCatalog(enterpriseId);
-                    toast.success(
-                      'Catálogo demo carregado: açaí, peixe, tapioca, frango, Bragança, piraíba, charge (beneficiamento), combos, fornecedor e lotes.'
-                    );
-                    await loadProducts();
-                  } catch (error) {
-                    toast.error(getFirebaseErrorMessage(error, 'Erro ao carregar produtos demo'));
-                  }
-                }}
-              >
-                Produtos de Teste
-              </Button>
-              <Button
-                component={RouterLink}
-                href={paths.dashboard.products.create}
                 variant="contained"
                 startIcon={<Iconify icon="mingcute:add-line" />}
+                onClick={() => setComplementCreateTrigger((prev) => prev + 1)}
               >
-                {t('products.newProduct', { defaultValue: 'Novo produto' })}
+                Novo complemento
               </Button>
-            </Stack>
+            )
           }
-          sx={{ mb: { xs: 3, md: 4 } }}
+          sx={{ mb: { xs: 2, md: 3 } }}
         />
+
+        {enterpriseId && (
+          <Tabs
+            value={activeTab}
+            onChange={(_, val: 'products' | 'complements') => setActiveTab(val)}
+            sx={{ mb: { xs: 3, md: 4 } }}
+          >
+            <Tab value="products" label="Produtos" />
+            <Tab value="complements" label="Complementos" />
+          </Tabs>
+        )}
 
         {!enterpriseId && (
           <EmptyContent
@@ -351,7 +375,15 @@ export function ProductListView() {
           />
         )}
 
-        {enterpriseId && (
+        {enterpriseId && activeTab === 'complements' && (
+          <ComplementListPanel
+            enterpriseId={enterpriseId}
+            products={tableData}
+            createTrigger={complementCreateTrigger}
+          />
+        )}
+
+        {enterpriseId && activeTab === 'products' && (
           <Card>
             {/* 4 Indicadores Rápidos integrados no topo do Card da tabela */}
             <Scrollbar sx={{ minHeight: 108 }}>
