@@ -1,14 +1,17 @@
 import type { Product } from 'src/api/firestore/products';
-import type { ProductCategory } from 'src/api/firestore/product-categories';
+import type {
+  ProductCategory,
+  ProductCategoryDeliveryStatus,
+} from 'src/api/firestore/product-categories';
 
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
+import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Switch from '@mui/material/Switch';
-import Dialog from '@mui/material/Dialog';
 import Divider from '@mui/material/Divider';
 import Tooltip from '@mui/material/Tooltip';
 import Skeleton from '@mui/material/Skeleton';
@@ -16,18 +19,14 @@ import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import LoadingButton from '@mui/lab/LoadingButton';
-import DialogTitle from '@mui/material/DialogTitle';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 
 import {
-  listProductCategories,
-  createProductCategory,
   updateProductCategory,
   deleteProductCategory,
+  ensureExistingProductCategories,
 } from 'src/api/firestore/product-categories';
 
 import { Label } from 'src/components/label';
@@ -36,7 +35,28 @@ import { Iconify } from 'src/components/iconify';
 import { EmptyContent } from 'src/components/empty-content';
 import { ConfirmDialog } from 'src/components/custom-dialog';
 
+import { CategoryFormDrawer } from './category-form-drawer';
+
 // ----------------------------------------------------------------------
+
+const DEFAULT_PRODUCT_CATEGORIES = [
+  'Açaí Processado',
+  'Potes & Copos Prontos',
+  'Polpas & Frutas',
+  'Complementos & Granolas',
+  'Insumos',
+  'Embalagens & Descartáveis',
+  'Outros',
+];
+
+const DELIVERY_STATUS_META: Record<
+  ProductCategoryDeliveryStatus,
+  { label: string; color: 'success' | 'warning' | 'error' }
+> = {
+  active: { label: 'Ativo', color: 'success' },
+  out_of_stock: { label: 'Em falta', color: 'warning' },
+  inactive: { label: 'Inativo', color: 'error' },
+};
 
 type Props = {
   enterpriseId: string;
@@ -51,56 +71,78 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newError, setNewError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState('');
-  const [editingError, setEditingError] = useState<string | null>(null);
-  const [savingEdit, setSavingEdit] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<ProductCategory | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const lastTriggerRef = useRef(createTrigger);
+  const syncedEnterpriseRef = useRef<string | null>(null);
+  const productsRef = useRef(products);
+  productsRef.current = products;
 
-  const loadCategories = useCallback(async () => {
+  useEffect(() => {
     if (!enterpriseId) {
+      syncedEnterpriseRef.current = null;
       setCategories([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
-    try {
-      setCategories(await listProductCategories(enterpriseId));
-    } catch (error) {
-      console.error(error);
-      toast.error(getFirebaseErrorMessage(error, 'Erro ao carregar categorias'));
-      setCategories([]);
-    } finally {
-      setLoading(false);
+    if (syncedEnterpriseRef.current === enterpriseId) {
+      return;
     }
+
+    syncedEnterpriseRef.current = enterpriseId;
+    let active = true;
+
+    const loadAndSync = async () => {
+      setLoading(true);
+      try {
+        const productCategoryNames = productsRef.current
+          .map((product) => product.category)
+          .filter((value): value is string => Boolean(value && value.trim()));
+        const candidateNames = [...productCategoryNames, ...DEFAULT_PRODUCT_CATEGORIES];
+        const synced = await ensureExistingProductCategories(enterpriseId, candidateNames);
+        if (active) {
+          setCategories(synced);
+        }
+      } catch (error) {
+        console.error(error);
+        if (active) {
+          toast.error(getFirebaseErrorMessage(error, 'Erro ao carregar categorias'));
+          setCategories([]);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadAndSync();
+
+    // eslint-disable-next-line consistent-return
+    return () => {
+      active = false;
+    };
   }, [enterpriseId]);
 
-  useEffect(() => {
-    loadCategories();
-  }, [loadCategories]);
-
   const handleOpenCreate = useCallback(() => {
-    setNewName('');
-    setNewError(null);
-    setCreateDialogOpen(true);
+    setEditingCategory(null);
+    setDrawerOpen(true);
   }, []);
 
-  const handleCloseCreate = () => {
-    if (creating) return;
-    setCreateDialogOpen(false);
-    setNewName('');
-    setNewError(null);
-  };
+  const handleOpenEdit = useCallback((category: ProductCategory) => {
+    setEditingCategory(category);
+    setDrawerOpen(true);
+  }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    setEditingCategory(null);
+  }, []);
 
   useEffect(() => {
     if (createTrigger > lastTriggerRef.current) {
@@ -119,109 +161,45 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
     return counts;
   }, [products]);
 
-  const handleCreate = async (event?: React.FormEvent) => {
-    if (event) event.preventDefault();
+  const existingNames = useMemo(() => categories.map((cat) => cat.name), [categories]);
 
-    const trimmed = newName.trim();
-    if (!trimmed) {
-      setNewError('Informe o nome da categoria.');
-      return;
-    }
-
-    const duplicate = categories.some(
-      (cat) => cat.name.trim().toLowerCase() === trimmed.toLowerCase()
-    );
-    if (duplicate) {
-      setNewError('Já existe uma categoria com este nome.');
-      return;
-    }
-
-    setNewError(null);
-    setCreating(true);
-    try {
-      const created = await createProductCategory(enterpriseId, {
-        name: trimmed,
-        sortOrder: categories.length,
-      });
-      setCategories((prev) => [...prev, created]);
-      toast.success('Categoria criada com sucesso!');
-      setCreateDialogOpen(false);
-      setNewName('');
-    } catch (error) {
-      console.error(error);
-      toast.error(getFirebaseErrorMessage(error, 'Erro ao criar categoria'));
-    } finally {
-      setCreating(false);
-    }
-  };
+  const handleDrawerSaved = useCallback((saved: ProductCategory) => {
+    setCategories((prev) => {
+      const exists = prev.some((cat) => cat.id === saved.id);
+      const next = exists
+        ? prev.map((cat) => (cat.id === saved.id ? saved : cat))
+        : [...prev, saved];
+      return [...next].sort(
+        (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'pt-BR')
+      );
+    });
+  }, []);
 
   const handleToggleActive = async (category: ProductCategory, nextActive: boolean) => {
+    const nextStatus: ProductCategoryDeliveryStatus = nextActive ? 'active' : 'inactive';
+
     setCategories((prev) =>
-      prev.map((cat) => (cat.id === category.id ? { ...cat, active: nextActive } : cat))
+      prev.map((cat) =>
+        cat.id === category.id ? { ...cat, active: nextActive, deliveryStatus: nextStatus } : cat
+      )
     );
 
     try {
-      await updateProductCategory(enterpriseId, category.id, { active: nextActive });
-      toast.success(nextActive ? 'Categoria ativada.' : 'Categoria pausada.');
+      await updateProductCategory(enterpriseId, category.id, {
+        deliveryStatus: nextStatus,
+        active: nextActive,
+      });
+      toast.success(nextActive ? 'Categoria ativada.' : 'Categoria inativada.');
     } catch (error) {
       console.error(error);
-      setCategories((prev) =>
-        prev.map((cat) => (cat.id === category.id ? { ...cat, active: category.active } : cat))
-      );
-      toast.error(getFirebaseErrorMessage(error, 'Erro ao alterar status da categoria'));
-    }
-  };
-
-  const handleStartEdit = (category: ProductCategory) => {
-    setEditingId(category.id);
-    setEditingName(category.name);
-    setEditingError(null);
-  };
-
-  const handleCancelEdit = () => {
-    setEditingId(null);
-    setEditingName('');
-    setEditingError(null);
-  };
-
-  const handleSaveEdit = async (category: ProductCategory) => {
-    const trimmed = editingName.trim();
-    if (!trimmed) {
-      setEditingError('Informe o nome da categoria.');
-      return;
-    }
-
-    const duplicate = categories.some(
-      (cat) => cat.id !== category.id && cat.name.trim().toLowerCase() === trimmed.toLowerCase()
-    );
-    if (duplicate) {
-      setEditingError('Já existe outra categoria com este nome.');
-      return;
-    }
-
-    if (trimmed === category.name.trim()) {
-      handleCancelEdit();
-      return;
-    }
-
-    setEditingError(null);
-    setSavingEdit(true);
-    try {
-      await updateProductCategory(enterpriseId, category.id, { name: trimmed });
       setCategories((prev) =>
         prev.map((cat) =>
           cat.id === category.id
-            ? { ...cat, name: trimmed, updatedAt: new Date().toISOString() }
+            ? { ...cat, active: category.active, deliveryStatus: category.deliveryStatus }
             : cat
         )
       );
-      toast.success('Categoria atualizada com sucesso!');
-      handleCancelEdit();
-    } catch (error) {
-      console.error(error);
-      toast.error(getFirebaseErrorMessage(error, 'Erro ao atualizar categoria'));
-    } finally {
-      setSavingEdit(false);
+      toast.error(getFirebaseErrorMessage(error, 'Erro ao alterar status da categoria'));
     }
   };
 
@@ -231,9 +209,6 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
     try {
       await deleteProductCategory(enterpriseId, deleteTarget.id);
       setCategories((prev) => prev.filter((cat) => cat.id !== deleteTarget.id));
-      if (editingId === deleteTarget.id) {
-        handleCancelEdit();
-      }
       toast.success('Categoria excluída com sucesso!');
       setDeleteTarget(null);
     } catch (error) {
@@ -333,9 +308,11 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
           <>
             <Stack divider={<Divider />}>
               {filteredCategories.map((category) => {
-                const isEditing = editingId === category.id;
                 const linkedCount =
                   productCountByCategory.get(category.name.trim().toLowerCase()) ?? 0;
+                const statusMeta =
+                  DELIVERY_STATUS_META[category.deliveryStatus] ?? DELIVERY_STATUS_META.active;
+                const isActive = category.deliveryStatus === 'active';
 
                 return (
                   <Stack
@@ -343,87 +320,84 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
                     direction={{ xs: 'column', sm: 'row' }}
                     alignItems={{ xs: 'flex-start', sm: 'center' }}
                     spacing={2}
+                    onClick={() => handleOpenEdit(category)}
                     sx={{
                       px: 2.5,
                       py: 2,
+                      cursor: 'pointer',
                       transition: (theme) => theme.transitions.create('background-color'),
                       '&:hover': { bgcolor: 'action.hover' },
                     }}
                   >
                     <Tooltip
                       title={
-                        category.active
-                          ? 'Categoria ativa (clique para pausar)'
-                          : 'Categoria pausada (clique para ativar)'
+                        isActive
+                          ? 'Categoria ativa (clique para inativar)'
+                          : 'Categoria inativa (clique para ativar)'
                       }
                     >
-                      <Switch
-                        checked={category.active}
-                        onChange={(e) => handleToggleActive(category, e.target.checked)}
-                      />
+                      <Box onClick={(e) => e.stopPropagation()}>
+                        <Switch
+                          checked={isActive}
+                          onChange={(e) => handleToggleActive(category, e.target.checked)}
+                        />
+                      </Box>
                     </Tooltip>
 
-                    <Stack spacing={0.25} sx={{ minWidth: 0, flex: 1, width: { xs: '100%', sm: 'auto' } }}>
-                      {isEditing ? (
-                        <Stack direction="row" spacing={1} alignItems="flex-start">
-                          <TextField
-                            fullWidth
-                            size="small"
-                            autoFocus
-                            value={editingName}
-                            onChange={(e) => {
-                              setEditingName(e.target.value);
-                              if (editingError) setEditingError(null);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleSaveEdit(category);
-                              } else if (e.key === 'Escape') {
-                                handleCancelEdit();
+                    <Stack
+                      spacing={0.75}
+                      sx={{ minWidth: 0, flex: 1, width: { xs: '100%', sm: 'auto' } }}
+                    >
+                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
+                          {category.name}
+                        </Typography>
+
+                        <Label variant="soft" color={statusMeta.color}>
+                          {statusMeta.label}
+                        </Label>
+                      </Stack>
+
+                      {(category.model === 'pizza' ||
+                        category.requireAdvanceScheduling ||
+                        !category.allowPromotion ||
+                        category.restrictHours) && (
+                        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                          {category.model === 'pizza' && (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label="Pizza"
+                              sx={{ height: 22, fontSize: 11 }}
+                            />
+                          )}
+                          {category.requireAdvanceScheduling && (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label="Agendamento prévio"
+                              sx={{ height: 22, fontSize: 11 }}
+                            />
+                          )}
+                          {!category.allowPromotion && (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label="Sem divulgação"
+                              sx={{ height: 22, fontSize: 11 }}
+                            />
+                          )}
+                          {category.restrictHours && (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={
+                                category.availableFrom && category.availableTo
+                                  ? `Horário ${category.availableFrom}–${category.availableTo}`
+                                  : 'Horário restrito'
                               }
-                            }}
-                            error={Boolean(editingError)}
-                            helperText={editingError}
-                            disabled={savingEdit}
-                          />
-
-                          <Tooltip title="Salvar">
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              onClick={() => handleSaveEdit(category)}
-                              disabled={savingEdit}
-                              aria-label="Salvar categoria"
-                              sx={{ mt: 0.5 }}
-                            >
-                              <Iconify icon="eva:checkmark-fill" width={18} />
-                            </IconButton>
-                          </Tooltip>
-
-                          <Tooltip title="Cancelar">
-                            <IconButton
-                              size="small"
-                              color="inherit"
-                              onClick={handleCancelEdit}
-                              disabled={savingEdit}
-                              aria-label="Cancelar edição"
-                              sx={{ mt: 0.5 }}
-                            >
-                              <Iconify icon="eva:close-fill" width={18} />
-                            </IconButton>
-                          </Tooltip>
-                        </Stack>
-                      ) : (
-                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                          <Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
-                            {category.name}
-                          </Typography>
-
-                          {!category.active && (
-                            <Label variant="soft" color="warning">
-                              Pausada
-                            </Label>
+                              sx={{ height: 22, fontSize: 11 }}
+                            />
                           )}
                         </Stack>
                       )}
@@ -434,22 +408,21 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
                       alignItems="center"
                       spacing={1}
                       sx={{ flexShrink: 0, alignSelf: { xs: 'flex-end', sm: 'center' } }}
+                      onClick={(e) => e.stopPropagation()}
                     >
                       <Label variant="soft" color={linkedCount > 0 ? 'info' : 'default'}>
                         {linkedCount} {linkedCount === 1 ? 'produto' : 'produtos'}
                       </Label>
 
-                      {!isEditing && (
-                        <Tooltip title="Renomear">
-                          <IconButton
-                            size="small"
-                            onClick={() => handleStartEdit(category)}
-                            aria-label={`Renomear ${category.name}`}
-                          >
-                            <Iconify icon="solar:pen-bold" width={18} />
-                          </IconButton>
-                        </Tooltip>
-                      )}
+                      <Tooltip title="Editar">
+                        <IconButton
+                          size="small"
+                          onClick={() => handleOpenEdit(category)}
+                          aria-label={`Editar ${category.name}`}
+                        >
+                          <Iconify icon="solar:pen-bold" width={18} />
+                        </IconButton>
+                      </Tooltip>
 
                       <Tooltip title="Excluir">
                         <IconButton
@@ -483,38 +456,14 @@ export function CategoryListPanel({ enterpriseId, products, createTrigger = 0 }:
         )}
       </Card>
 
-      <Dialog fullWidth maxWidth="xs" open={createDialogOpen} onClose={handleCloseCreate}>
-        <Box component="form" onSubmit={handleCreate}>
-          <DialogTitle>Nova categoria</DialogTitle>
-
-          <DialogContent sx={{ pt: 1 }}>
-            <TextField
-              autoFocus
-              fullWidth
-              label="Nome da categoria"
-              placeholder="Ex.: Açaí no Copo, Bebidas, Combos"
-              value={newName}
-              onChange={(e) => {
-                setNewName(e.target.value);
-                if (newError) setNewError(null);
-              }}
-              error={Boolean(newError)}
-              helperText={newError || ' '}
-              disabled={creating}
-              sx={{ mt: 1 }}
-            />
-          </DialogContent>
-
-          <DialogActions>
-            <Button color="inherit" variant="outlined" onClick={handleCloseCreate} disabled={creating}>
-              Cancelar
-            </Button>
-            <LoadingButton type="submit" variant="contained" loading={creating}>
-              Salvar
-            </LoadingButton>
-          </DialogActions>
-        </Box>
-      </Dialog>
+      <CategoryFormDrawer
+        open={drawerOpen}
+        onClose={handleCloseDrawer}
+        enterpriseId={enterpriseId}
+        category={editingCategory}
+        existingNames={existingNames}
+        onSaved={handleDrawerSaved}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

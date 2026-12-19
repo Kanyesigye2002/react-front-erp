@@ -484,21 +484,63 @@ async function pickFifoBatch(enterpriseId, productId, neededQty) {
   return batch;
 }
 
+function isCategoryAvailableNow(cat, now, timeZone = 'America/Sao_Paulo') {
+  if (!cat) return true;
+  if (
+    cat.deliveryStatus === 'inactive' ||
+    cat.deliveryStatus === 'out_of_stock' ||
+    cat.active === false
+  ) {
+    return false;
+  }
+  if (cat.restrictHours === true) {
+    const { day, hhmm } = partsInZone(now, timeZone);
+    const days = Array.isArray(cat.availableDays) ? cat.availableDays.map(Number) : [];
+    if (!days.includes(day)) return false;
+    const from = String(cat.availableFrom || '').trim();
+    const to = String(cat.availableTo || '').trim();
+    if (from && to) {
+      if (from <= to) {
+        if (hhmm < from || hhmm > to) return false;
+      } else if (hhmm < from && hhmm > to) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 exports.getPublicStorefront = onCall(async (request) => {
   const slug = normalizeStoreSlug(request.data?.slug);
   const ctx = await loadStoreContextBySlug(slug);
-  const [productsSnap, complementGroups] = await Promise.all([
+  const [productsSnap, complementGroups, categoriesSnap] = await Promise.all([
     db().collection(`enterprises/${ctx.enterpriseId}/products`).get(),
     loadActiveComplementGroups(ctx.enterpriseId),
+    db().collection(`enterprises/${ctx.enterpriseId}/productCategories`).get(),
   ]);
+  const categoryByName = new Map();
+  categoriesSnap.docs.forEach((d) => {
+    const data = d.data() || {};
+    const key = String(data.name || '').trim().toLowerCase();
+    if (key) categoryByName.set(key, { id: d.id, ...data });
+  });
+  const now = new Date();
   const products = productsSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
-    .filter(
-      (p) =>
-        p.active !== false &&
-        p.showOnline === true &&
-        (p.type === 'finished' || p.type !== 'raw' || Number(p.salePrice || 0) > 0)
-    )
+    .filter((p) => {
+      if (
+        p.active === false ||
+        p.showOnline !== true ||
+        !(p.type === 'finished' || p.type !== 'raw' || Number(p.salePrice || 0) > 0)
+      ) {
+        return false;
+      }
+      const catKey = String(p.category || '').trim().toLowerCase();
+      if (catKey && categoryByName.has(catKey)) {
+        return isCategoryAvailableNow(categoryByName.get(catKey), now, 'America/Sao_Paulo');
+      }
+      return true;
+    })
     .map((p) => {
       const { basePrice, effectivePrice } = computeEffectiveProductPrice(p);
       return {
