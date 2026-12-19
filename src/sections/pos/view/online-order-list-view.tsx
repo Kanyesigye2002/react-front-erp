@@ -289,7 +289,7 @@ export function OnlineOrderListView() {
   const playBell = useCallback(() => {
     try {
       if (!bellAudioRef.current) {
-        bellAudioRef.current = new Audio('/assets/sounds/order-bell.wav');
+        bellAudioRef.current = new Audio('/assets/sounds/bell.wav');
       }
       const audio = bellAudioRef.current;
       audio.currentTime = 0;
