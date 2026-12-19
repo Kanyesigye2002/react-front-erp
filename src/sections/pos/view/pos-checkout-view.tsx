@@ -19,11 +19,13 @@ import Tooltip from '@mui/material/Tooltip';
 import MenuItem from '@mui/material/MenuItem';
 import Grid from '@mui/material/Unstable_Grid2';
 import TextField from '@mui/material/TextField';
+import { useTheme } from '@mui/material/styles';
 import IconButton from '@mui/material/IconButton';
 import CardHeader from '@mui/material/CardHeader';
 import Typography from '@mui/material/Typography';
 import LoadingButton from '@mui/lab/LoadingButton';
 import ListItemText from '@mui/material/ListItemText';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { paths } from 'src/routes/paths';
@@ -38,6 +40,7 @@ import { getEffectiveProductPrice } from 'src/utils/product-pricing';
 
 import { CONFIG } from 'src/config-global';
 import { useTranslate } from 'src/locales';
+import { varAlpha } from 'src/theme/styles';
 import { createSale } from 'src/api/firestore/sales';
 import { DashboardContent } from 'src/layouts/dashboard';
 import { listProducts } from 'src/api/firestore/products';
@@ -105,6 +108,8 @@ let savedPosCart: CartRow[] = [];
 
 export function PosCheckoutView() {
   const { t } = useTranslate('common');
+  const muiTheme = useTheme();
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down('sm'));
   const router = useRouter();
   const { user } = useAuthContext();
   const { focused, setFocused } = usePosFocusMode();
@@ -604,7 +609,7 @@ export function PosCheckoutView() {
         sx={focused ? { pt: 1, pb: 2 } : undefined}
       >
         <CustomBreadcrumbs
-          heading={focused ? undefined : t('pos.checkoutHeading')}
+          heading={focused ? undefined : isMobile ? 'PDV' : t('pos.checkoutHeading')}
           links={
             focused
               ? []
@@ -615,7 +620,7 @@ export function PosCheckoutView() {
                 ]
           }
           action={
-            <Stack direction="row" spacing={1.5} alignItems="center">
+            <Stack direction="row" spacing={isMobile ? 1 : 1.5} alignItems="center">
               <Tooltip title={focused ? t('pos.focusExit') : t('pos.focusEnter')}>
                 <IconButton
                   onClick={() => setFocused(!focused)}
@@ -635,27 +640,61 @@ export function PosCheckoutView() {
                   />
                 </IconButton>
               </Tooltip>
-              {!focused && (
-                <Button
-                  component={RouterLink}
-                  href={paths.dashboard.cash.root}
-                  variant="soft"
-                  color="info"
-                  startIcon={<Iconify icon="solar:wad-of-money-bold" />}
-                >
-                  {t('nav.cash', { defaultValue: 'Fechar Caixa' })}
-                </Button>
-              )}
-              {!focused && (
-                <Button
-                  component={RouterLink}
-                  href={paths.dashboard.pos.sales}
-                  variant="outlined"
-                  startIcon={<Iconify icon="solar:history-bold" />}
-                >
-                  {t('pos.viewSales')}
-                </Button>
-              )}
+              {!focused &&
+                (isMobile ? (
+                  <>
+                    <Tooltip title={t('nav.cash', { defaultValue: 'Fechar Caixa' })}>
+                      <IconButton
+                        component={RouterLink}
+                        href={paths.dashboard.cash.root}
+                        aria-label={t('nav.cash', { defaultValue: 'Fechar Caixa' })}
+                        sx={{
+                          borderRadius: 1,
+                          color: 'info.dark',
+                          bgcolor: varAlpha(muiTheme.vars.palette.info.mainChannel, 0.16),
+                          '&:hover': {
+                            bgcolor: varAlpha(muiTheme.vars.palette.info.mainChannel, 0.24),
+                          },
+                        }}
+                      >
+                        <Iconify icon="solar:wad-of-money-bold" width={20} />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title={t('pos.viewSales')}>
+                      <IconButton
+                        component={RouterLink}
+                        href={paths.dashboard.pos.sales}
+                        aria-label={t('pos.viewSales')}
+                        sx={{
+                          borderRadius: 1,
+                          border: `1px solid ${varAlpha(muiTheme.vars.palette.grey['500Channel'], 0.32)}`,
+                        }}
+                      >
+                        <Iconify icon="solar:history-bold" width={20} />
+                      </IconButton>
+                    </Tooltip>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      component={RouterLink}
+                      href={paths.dashboard.cash.root}
+                      variant="soft"
+                      color="info"
+                      startIcon={<Iconify icon="solar:wad-of-money-bold" />}
+                    >
+                      {t('nav.cash', { defaultValue: 'Fechar Caixa' })}
+                    </Button>
+                    <Button
+                      component={RouterLink}
+                      href={paths.dashboard.pos.sales}
+                      variant="outlined"
+                      startIcon={<Iconify icon="solar:history-bold" />}
+                    >
+                      {t('pos.viewSales')}
+                    </Button>
+                  </>
+                ))}
             </Stack>
           }
           sx={{ mb: focused ? 1 : { xs: 3, md: 5 } }}

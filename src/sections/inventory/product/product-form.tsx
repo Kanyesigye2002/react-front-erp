@@ -79,7 +79,6 @@ import {
 import { useAuthContext } from 'src/auth/hooks';
 
 import { formatComplementRuleSummary } from './complement-rules';
-import { ProductCategoryManagerDialog } from './product-category-manager-dialog';
 
 // ----------------------------------------------------------------------
 
@@ -88,7 +87,7 @@ const PRODUCT_CATEGORIES = [
   'Potes & Copos Prontos',
   'Polpas & Frutas',
   'Complementos & Granolas',
-  'Matéria-Prima (Insumo)',
+  'Insumos',
   'Embalagens & Descartáveis',
   'Outros',
 ];
@@ -175,7 +174,6 @@ export function ProductForm({ currentProduct }: Props) {
   const openFiscal = useBoolean(true);
   const supplierPicker = useBoolean();
   const quickSupplierModal = useBoolean();
-  const categoryManagerModal = useBoolean();
 
   const [includeTaxes, setIncludeTaxes] = useState(
     !currentProduct?.taxPercent || currentProduct.taxPercent === 0
@@ -183,7 +181,6 @@ export function ProductForm({ currentProduct }: Props) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   const [productCategories, setProductCategories] = useState<ProductCategory[]>([]);
-  const [existingProductCategories, setExistingProductCategories] = useState<string[]>([]);
   const [complementGroups, setComplementGroups] = useState<ComplementGroup[]>([]);
   const [selectedComplementGroupIds, setSelectedComplementGroupIds] = useState<string[]>([]);
   const [complementSearch, setComplementSearch] = useState('');
@@ -275,14 +272,13 @@ export function ProductForm({ currentProduct }: Props) {
       result.push(trimmed);
     };
 
-    productCategories.forEach((cat) => addOption(cat.name));
+    productCategories.filter((cat) => cat.active).forEach((cat) => addOption(cat.name));
     addOption(currentProduct?.category);
-    existingProductCategories.forEach((cat) => addOption(cat));
     PRODUCT_CATEGORIES.forEach((cat) => addOption(cat));
     addOption(watchedCategory);
 
     return result;
-  }, [productCategories, currentProduct?.category, existingProductCategories, watchedCategory]);
+  }, [productCategories, currentProduct?.category, watchedCategory]);
 
   const filteredComplementGroups = useMemo(() => {
     const term = complementSearch.trim().toLowerCase();
@@ -325,9 +321,6 @@ export function ProductForm({ currentProduct }: Props) {
         prods.filter(
           (p) => p.active && p.type === 'finished' && !p.isCombo && p.id !== currentProduct?.id
         )
-      );
-      setExistingProductCategories(
-        prods.map((p) => p.category?.trim() || '').filter(Boolean)
       );
       setEnterpriseTaxRegime(ent?.taxRegime || null);
       setProductCategories(cats);
@@ -531,31 +524,13 @@ export function ProductForm({ currentProduct }: Props) {
               <MenuItem value="raw">{t('products.types.raw')}</MenuItem>
             </Field.Select>
 
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              spacing={1}
-              alignItems={{ xs: 'stretch', sm: 'center' }}
-            >
-              <Field.Select name="category" label="Categoria">
-                {categoryOptions.map((cat) => (
-                  <MenuItem key={cat} value={cat}>
-                    {cat}
-                  </MenuItem>
-                ))}
-              </Field.Select>
-
-              <Button
-                size="small"
-                variant="soft"
-                color="primary"
-                startIcon={<Iconify icon="mingcute:add-line" />}
-                onClick={categoryManagerModal.onTrue}
-                disabled={!enterpriseId}
-                sx={{ flexShrink: 0, whiteSpace: 'nowrap', height: { sm: 40 } }}
-              >
-                Nova categoria
-              </Button>
-            </Stack>
+            <Field.Select name="category" label="Categoria">
+              {categoryOptions.map((cat) => (
+                <MenuItem key={cat} value={cat}>
+                  {cat}
+                </MenuItem>
+              ))}
+            </Field.Select>
           </Box>
 
           <Stack spacing={1.5}>
@@ -1281,29 +1256,6 @@ export function ProductForm({ currentProduct }: Props) {
           setValue('supplierId', created.id);
         }}
       />
-
-      {enterpriseId && (
-        <ProductCategoryManagerDialog
-          open={categoryManagerModal.value}
-          onClose={categoryManagerModal.onFalse}
-          enterpriseId={enterpriseId}
-          categories={productCategories}
-          onCreated={(created) => {
-            setProductCategories((prev) => [...prev, created]);
-            setValue('category', created.name, { shouldDirty: true });
-          }}
-          onUpdated={(updated) => {
-            const prevCat = productCategories.find((c) => c.id === updated.id);
-            setProductCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-            if (prevCat && watchedCategory === prevCat.name) {
-              setValue('category', updated.name, { shouldDirty: true });
-            }
-          }}
-          onDeleted={(catId) => {
-            setProductCategories((prev) => prev.filter((c) => c.id !== catId));
-          }}
-        />
-      )}
 
       <ConfirmDialog
         open={confirmDeactivate.value}

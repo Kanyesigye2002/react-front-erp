@@ -23,6 +23,7 @@ import Skeleton from '@mui/material/Skeleton';
 import { useTheme } from '@mui/material/styles';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
 
 import { paths } from 'src/routes/paths';
 import { RouterLink } from 'src/routes/components';
@@ -69,6 +70,7 @@ import { TableSessionDrawer } from '../table-session-drawer';
 
 export function TablesManagementView() {
   const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
 
@@ -389,26 +391,81 @@ export function TablesManagementView() {
           { name: 'Mesas' },
         ]}
         action={
-          <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap">
-            <Button
-              variant={globalTablesEnabled ? 'soft' : 'contained'}
-              color={globalTablesEnabled ? 'success' : 'error'}
-              startIcon={<Iconify icon="solar:power-bold" />}
-              onClick={handleToggleGlobalTables}
-            >
-              {globalTablesEnabled ? 'Mesas Liberadas' : 'Mesas Bloqueadas'}
-            </Button>
+          <Stack direction="row" spacing={isMobile ? 1 : 1.25} alignItems="center" flexWrap="wrap">
+            {isMobile ? (
+              <>
+                <Tooltip
+                  title={globalTablesEnabled ? 'Mesas Liberadas' : 'Mesas Bloqueadas'}
+                >
+                  <IconButton
+                    onClick={handleToggleGlobalTables}
+                    aria-label={globalTablesEnabled ? 'Mesas Liberadas' : 'Mesas Bloqueadas'}
+                    sx={{
+                      borderRadius: 1,
+                      ...(globalTablesEnabled
+                        ? {
+                            color: 'success.dark',
+                            bgcolor: varAlpha(theme.vars.palette.success.mainChannel, 0.16),
+                            '&:hover': {
+                              bgcolor: varAlpha(theme.vars.palette.success.mainChannel, 0.24),
+                            },
+                          }
+                        : {
+                            color: 'error.contrastText',
+                            bgcolor: 'error.main',
+                            '&:hover': {
+                              bgcolor: 'error.dark',
+                            },
+                          }),
+                    }}
+                  >
+                    <Iconify icon="solar:power-bold" width={20} />
+                  </IconButton>
+                </Tooltip>
 
-            <Button
-              variant="contained"
-              startIcon={<Iconify icon="mingcute:add-line" />}
-              onClick={() => {
-                setEditingTable(null);
-                setFormOpen(true);
-              }}
-            >
-              Nova Mesa
-            </Button>
+                <Tooltip title="Nova Mesa">
+                  <IconButton
+                    aria-label="Nova Mesa"
+                    onClick={() => {
+                      setEditingTable(null);
+                      setFormOpen(true);
+                    }}
+                    sx={{
+                      borderRadius: 1,
+                      bgcolor: 'primary.main',
+                      color: 'primary.contrastText',
+                      '&:hover': {
+                        bgcolor: 'primary.dark',
+                      },
+                    }}
+                  >
+                    <Iconify icon="mingcute:add-line" width={20} />
+                  </IconButton>
+                </Tooltip>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant={globalTablesEnabled ? 'soft' : 'contained'}
+                  color={globalTablesEnabled ? 'success' : 'error'}
+                  startIcon={<Iconify icon="solar:power-bold" />}
+                  onClick={handleToggleGlobalTables}
+                >
+                  {globalTablesEnabled ? 'Mesas Liberadas' : 'Mesas Bloqueadas'}
+                </Button>
+
+                <Button
+                  variant="contained"
+                  startIcon={<Iconify icon="mingcute:add-line" />}
+                  onClick={() => {
+                    setEditingTable(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  Nova Mesa
+                </Button>
+              </>
+            )}
           </Stack>
         }
         sx={{ mb: { xs: 3, md: 4 } }}

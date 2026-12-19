@@ -526,7 +526,8 @@
     "newComplement": "Novo complemento",
     "tabs": {
       "products": "Produtos",
-      "complements": "Complementos"
+      "complements": "Complementos",
+      "categories": "Categorias"
     },
     "createSubmit": "Criar produto",
     "saveSubmit": "Salvar alterações",
