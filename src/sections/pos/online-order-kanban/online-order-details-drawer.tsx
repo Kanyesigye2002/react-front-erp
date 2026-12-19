@@ -110,7 +110,11 @@ export function OnlineOrderDetailsDrawer({
   const sla = getOrderSlaInfo(order, estimatedMinutes, nowMs);
   const currentCol = getOrderColumnId(order);
   const nextStatus = currentCol ? getNextKanbanStatus(order, currentCol) : null;
-  const scheduledLabel = formatScheduledForLabel(order.scheduledFor);
+  const scheduledLabel = formatScheduledForLabel(
+    order.scheduledFor,
+    new Date(nowMs),
+    t('onlineOrders.kanban.periodToday')
+  );
   const waUrl = buildWhatsappPhoneUrl(
     order.customerPhone,
     `Olá ${order.customerName}! Sobre o seu pedido ${order.code}:`
@@ -367,7 +371,7 @@ export function OnlineOrderDetailsDrawer({
                   color="info"
                   startIcon={<Iconify icon="solar:calendar-mark-bold" width={15} />}
                 >
-                  Agendado: {scheduledLabel}
+                  {t('onlineOrders.kanban.periodScheduled')}: {scheduledLabel}
                 </Label>
               </Box>
             )}

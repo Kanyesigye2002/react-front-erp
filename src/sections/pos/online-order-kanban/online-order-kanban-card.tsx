@@ -107,7 +107,11 @@ export const OnlineOrderKanbanCardContent = memo(
 
     const sla = getOrderSlaInfo(order, estimatedMinutes, nowMs);
     const nextStatus = getNextKanbanStatus(order, columnId);
-    const scheduledLabel = formatScheduledForLabel(order.scheduledFor);
+    const scheduledLabel = formatScheduledForLabel(
+      order.scheduledFor,
+      new Date(nowMs),
+      t('onlineOrders.kanban.periodToday')
+    );
     const hasNotes = Boolean(order.notes || order.items.some((i) => Boolean(i.notes)));
     const previewItems = order.items.slice(0, 2);
     const extraItemsCount = Math.max(0, order.items.length - previewItems.length);
@@ -242,7 +246,7 @@ export const OnlineOrderKanbanCardContent = memo(
               startIcon={<Iconify icon="solar:calendar-mark-bold" width={14} />}
               sx={{ height: 24, fontSize: 11 }}
             >
-              Agendado: {scheduledLabel}
+              {t('onlineOrders.kanban.periodScheduled')}: {scheduledLabel}
             </Label>
           </Box>
         )}

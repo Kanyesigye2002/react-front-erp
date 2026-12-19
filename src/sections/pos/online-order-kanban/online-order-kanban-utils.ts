@@ -115,7 +115,11 @@ export function getNextKanbanStatus(
   }
 }
 
-export function formatScheduledForLabel(scheduledFor?: string, now: Date = new Date()): string | null {
+export function formatScheduledForLabel(
+  scheduledFor?: string,
+  now: Date = new Date(),
+  todayLabel = 'Hoje'
+): string | null {
   if (!scheduledFor) return null;
   const date = new Date(scheduledFor);
   if (Number.isNaN(date.getTime())) return null;
@@ -129,7 +133,7 @@ export function formatScheduledForLabel(scheduledFor?: string, now: Date = new D
     date.getDate() === now.getDate();
 
   if (isSameDay) {
-    return `Hoje ${hh}:${mm}`;
+    return `${todayLabel} ${hh}:${mm}`;
   }
 
   const dd = String(date.getDate()).padStart(2, '0');
