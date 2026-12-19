@@ -299,7 +299,7 @@ export function useNavData(options?: { onlineOrdersCount?: number }): NavSection
               ],
             },
             {
-              title: t('nav.billingSettings', { defaultValue: 'Cobrança Asaas' }),
+              title: t('nav.billingSettings', { defaultValue: 'Cobrança e Integrações' }),
               path: paths.dashboard.billingSettings,
               icon: ICONS.banking,
             },
