@@ -346,17 +346,40 @@ export function PublicStorefrontView() {
     return store.deliveryFee > 0 ? fCurrency(store.deliveryFee) : 'Grátis';
   }, [store]);
 
-  // Adicionar produto selecionado ao carrinho
+  // Adicionar ou editar produto selecionado no carrinho
+  const existingInCart = useMemo(
+    () =>
+      selectedProduct
+        ? cart.lines.find((l) => l.productId === selectedProduct.id)
+        : undefined,
+    [cart.lines, selectedProduct]
+  );
+
   const handleOpenProduct = (product: PublicStorefrontProduct) => {
+    const existing = cart.lines.find((l) => l.productId === product.id);
     setSelectedProduct(product);
-    setQty(1);
-    setItemNotes('');
+    setQty(existing ? existing.qty : 1);
+    setItemNotes(existing?.notes || '');
   };
 
   const handleConfirmAddProduct = () => {
     if (!selectedProduct) return;
-    cart.addLine(selectedProduct, qty, itemNotes.trim() || undefined);
-    toast.success(`${selectedProduct.name} adicionado à sacola!`);
+    if (existingInCart) {
+      cart.updateLine(selectedProduct.id, qty, itemNotes.trim() || undefined);
+      toast.success('Sacola atualizada!');
+    } else {
+      cart.addLine(selectedProduct, qty, itemNotes.trim() || undefined);
+      toast.success(`${selectedProduct.name} adicionado à sacola!`);
+    }
+    setSelectedProduct(null);
+    setQty(1);
+    setItemNotes('');
+  };
+
+  const handleRemoveSelectedProduct = () => {
+    if (!selectedProduct) return;
+    cart.removeLine(selectedProduct.id);
+    toast.info(`${selectedProduct.name} removido da sacola.`);
     setSelectedProduct(null);
     setQty(1);
     setItemNotes('');
@@ -1139,24 +1162,37 @@ export function PublicStorefrontView() {
                 >
                   {products.map((product) => {
                     const lineInCart = cart.lines.find((l) => l.productId === product.id);
+                    const isInBag = Boolean(lineInCart && lineInCart.qty > 0);
+                    const canOrder = store.isOpen && !isTableBlocked;
 
                     return (
                       <Card
                         key={product.id}
+                        onClick={() => {
+                          if (canOrder) handleOpenProduct(product);
+                        }}
                         sx={{
                           p: 1.5,
                           borderRadius: 1.5,
                           display: 'flex',
                           flexDirection: 'column',
                           justifyContent: 'space-between',
+                          cursor: canOrder ? 'pointer' : 'default',
+                          bgcolor: isInBag
+                            ? (theme) => varAlpha(theme.vars.palette.primary.mainChannel, 0.04)
+                            : 'background.paper',
                           border: (theme) =>
-                            `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.12)}`,
+                            isInBag
+                              ? `1.5px solid ${theme.vars.palette.primary.main}`
+                              : `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.12)}`,
                           boxShadow: 'none',
-                          transition: 'transform 0.15s, box-shadow 0.15s',
-                          '&:hover': {
-                            boxShadow: (theme) => theme.customShadows.z4,
-                            borderColor: 'primary.main',
-                          },
+                          transition: 'transform 0.15s, box-shadow 0.15s, border-color 0.15s',
+                          '&:hover': canOrder
+                            ? {
+                                boxShadow: (theme) => theme.customShadows.z4,
+                                borderColor: 'primary.main',
+                              }
+                            : undefined,
                         }}
                       >
                         <Stack direction="row" spacing={1.5} sx={{ flex: 1 }}>
@@ -1180,6 +1216,7 @@ export function PublicStorefrontView() {
                                 ? (e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
                                       e.preventDefault();
+                                      e.stopPropagation();
                                       lightbox.onOpen(product.imageUrl as string);
                                     }
                                   }
@@ -1347,70 +1384,57 @@ export function PublicStorefrontView() {
                               </Typography>
                             )}
 
-                            <Stack direction="row" spacing={0.75} alignItems="baseline" sx={{ mt: 1 }}>
-                              <Typography
-                                variant="subtitle2"
-                                color={
-                                  product.promoActive &&
+                            <Stack
+                              direction="row"
+                              spacing={0.75}
+                              alignItems="center"
+                              justifyContent="space-between"
+                              flexWrap="wrap"
+                              sx={{ mt: 1, rowGap: 0.5 }}
+                            >
+                              <Stack direction="row" spacing={0.75} alignItems="baseline">
+                                <Typography
+                                  variant="subtitle2"
+                                  color={
+                                    product.promoActive &&
+                                    product.originalPrice &&
+                                    product.originalPrice > product.salePrice
+                                      ? 'success.main'
+                                      : 'primary.main'
+                                  }
+                                  sx={{ fontWeight: 800 }}
+                                >
+                                  {fCurrency(product.salePrice)}
+                                </Typography>
+                                {product.promoActive &&
                                   product.originalPrice &&
-                                  product.originalPrice > product.salePrice
-                                    ? 'success.main'
-                                    : 'primary.main'
-                                }
-                                sx={{ fontWeight: 800 }}
-                              >
-                                {fCurrency(product.salePrice)}
-                              </Typography>
-                              {product.promoActive &&
-                                product.originalPrice &&
-                                product.originalPrice > product.salePrice && (
-                                  <Typography
-                                    variant="caption"
-                                    sx={{ textDecoration: 'line-through', color: 'text.disabled' }}
-                                  >
-                                    {fCurrency(product.originalPrice)}
-                                  </Typography>
-                                )}
+                                  product.originalPrice > product.salePrice && (
+                                    <Typography
+                                      variant="caption"
+                                      sx={{ textDecoration: 'line-through', color: 'text.disabled' }}
+                                    >
+                                      {fCurrency(product.originalPrice)}
+                                    </Typography>
+                                  )}
+                              </Stack>
+
+                              {isInBag && lineInCart && (
+                                <Chip
+                                  size="small"
+                                  color="primary"
+                                  icon={<Iconify icon="solar:bag-check-bold" width={14} />}
+                                  label={`${lineInCart.qty}x na sacola`}
+                                  sx={{
+                                    height: 22,
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    '& .MuiChip-icon': { ml: 0.5, mr: -0.25 },
+                                  }}
+                                />
+                              )}
                             </Stack>
                           </Box>
                         </Stack>
-
-                        {/* Botão de Adição / Quantidade */}
-                        <Box sx={{ mt: 1.5, display: 'flex', justifyContent: 'flex-end' }}>
-                          {lineInCart ? (
-                            <Stack direction="row" spacing={1} alignItems="center">
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={() => cart.updateQty(product.id, lineInCart.qty - 1)}
-                              >
-                                <Iconify icon="solar:trash-bin-trash-bold" width={16} />
-                              </IconButton>
-                              <Typography variant="subtitle2" sx={{ fontWeight: 700, px: 0.5 }}>
-                                {lineInCart.qty}
-                              </Typography>
-                              <IconButton
-                                size="small"
-                                color="primary"
-                                onClick={() => cart.updateQty(product.id, lineInCart.qty + 1)}
-                              >
-                                <Iconify icon="mingcute:add-line" width={16} />
-                              </IconButton>
-                            </Stack>
-                          ) : (
-                            <Button
-                              size="small"
-                              variant="soft"
-                              color="primary"
-                              disabled={!store.isOpen || isTableBlocked}
-                              onClick={() => handleOpenProduct(product)}
-                              startIcon={<Iconify icon="mingcute:add-line" />}
-                              sx={{ borderRadius: 1, fontWeight: 700 }}
-                            >
-                              Adicionar
-                            </Button>
-                          )}
-                        </Box>
                       </Card>
                     );
                   })}
@@ -1816,24 +1840,40 @@ export function PublicStorefrontView() {
             borderTop: (theme) => `1px solid ${theme.vars.palette.divider}`,
           }}
         >
-          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ width: '100%' }}>
-            <IncrementerButton
-              size="medium"
-              quantity={qty}
-              onDecrease={() => setQty(Math.max(1, qty - 1))}
-              onIncrease={() => setQty(qty + 1)}
-              sx={{ height: 46, flexShrink: 0 }}
-            />
-            <Button
-              fullWidth
-              size="large"
-              variant="contained"
-              color="primary"
-              onClick={handleConfirmAddProduct}
-              sx={{ flex: 1, height: 46, whiteSpace: 'nowrap', fontWeight: 700 }}
-            >
-              Adicionar • {fCurrency((selectedProduct?.salePrice || 0) * qty)}
-            </Button>
+          <Stack spacing={1} sx={{ width: '100%' }}>
+            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ width: '100%' }}>
+              <IncrementerButton
+                size="medium"
+                quantity={qty}
+                onDecrease={() => setQty(Math.max(1, qty - 1))}
+                onIncrease={() => setQty(qty + 1)}
+                sx={{ height: 46, flexShrink: 0 }}
+              />
+              <Button
+                fullWidth
+                size="large"
+                variant="contained"
+                color="primary"
+                onClick={handleConfirmAddProduct}
+                sx={{ flex: 1, height: 46, whiteSpace: 'nowrap', fontWeight: 700 }}
+              >
+                {existingInCart ? 'Atualizar' : 'Adicionar'} •{' '}
+                {fCurrency((selectedProduct?.salePrice || 0) * qty)}
+              </Button>
+            </Stack>
+
+            {existingInCart && (
+              <Button
+                size="small"
+                color="error"
+                variant="text"
+                onClick={handleRemoveSelectedProduct}
+                startIcon={<Iconify icon="solar:trash-bin-trash-bold" width={16} />}
+                sx={{ alignSelf: 'center', fontWeight: 600 }}
+              >
+                Remover
+              </Button>
+            )}
           </Stack>
         </DialogActions>
       </Dialog>

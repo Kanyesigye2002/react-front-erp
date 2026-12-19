@@ -19,6 +19,7 @@ type PublicCartContextValue = {
   addLine: (product: PublicStorefrontProduct, qty: number, notes?: string) => void;
   replaceLines: (nextLines: PublicCartLine[]) => void;
   updateQty: (productId: string, qty: number) => void;
+  updateLine: (productId: string, qty: number, notes?: string) => void;
   removeLine: (productId: string) => void;
   clear: () => void;
   itemCount: number;
@@ -62,6 +63,14 @@ export function PublicCartProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const updateLine = useCallback((productId: string, qty: number, notes?: string) => {
+    setLines((prev) =>
+      prev
+        .map((l) => (l.productId === productId ? { ...l, qty, notes } : l))
+        .filter((l) => l.qty > 0)
+    );
+  }, []);
+
   const removeLine = useCallback((productId: string) => {
     setLines((prev) => prev.filter((l) => l.productId !== productId));
   }, []);
@@ -75,8 +84,18 @@ export function PublicCartProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => {
     const subtotal = Math.round(lines.reduce((s, l) => s + l.qty * l.unitPrice, 0) * 100) / 100;
     const itemCount = lines.reduce((s, l) => s + l.qty, 0);
-    return { lines, addLine, replaceLines, updateQty, removeLine, clear, itemCount, subtotal };
-  }, [lines, addLine, replaceLines, updateQty, removeLine, clear]);
+    return {
+      lines,
+      addLine,
+      replaceLines,
+      updateQty,
+      updateLine,
+      removeLine,
+      clear,
+      itemCount,
+      subtotal,
+    };
+  }, [lines, addLine, replaceLines, updateQty, updateLine, removeLine, clear]);
 
   return <PublicCartContext.Provider value={value}>{children}</PublicCartContext.Provider>;
 }
