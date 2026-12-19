@@ -4,19 +4,20 @@ import type { OnlineOrder } from 'src/api/firestore/online-orders';
 import { useMemo, useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
+import Tab from '@mui/material/Tab';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
-import ToggleButton from '@mui/material/ToggleButton';
 import DialogContent from '@mui/material/DialogContent';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 
 import { useTranslate } from 'src/locales';
 
+import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
+import { CustomTabs } from 'src/components/custom-tabs';
 
 import { OrderTicketRenderer } from './order-ticket-renderer';
 import { resolveOrderTicketConfig } from './order-ticket-config';
@@ -113,6 +114,7 @@ export function OrderTicketPrintDialog({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
+      className="order-ticket-dialog-root"
       PaperProps={{
         sx: {
           '@media print': {
@@ -129,29 +131,60 @@ export function OrderTicketPrintDialog({
           @media print {
             @page {
               size: ${paperWidthMm} auto;
-              margin: 0;
+              margin: 0mm;
             }
-            body * {
-              visibility: hidden !important;
+            html, body {
+              width: auto !important;
+              height: auto !important;
+              min-height: 0 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #FFFFFF !important;
+              overflow: visible !important;
             }
-            #order-ticket-print-area,
-            #order-ticket-print-area * {
-              visibility: visible !important;
+            body > *:not(.order-ticket-dialog-root) {
+              display: none !important;
+            }
+            .order-ticket-dialog-root,
+            .order-ticket-dialog-root .MuiDialog-container,
+            .order-ticket-dialog-root .MuiDialog-paper,
+            .order-ticket-dialog-root .order-ticket-dialog-content {
+              position: static !important;
+              display: block !important;
+              width: auto !important;
+              height: auto !important;
+              min-height: 0 !important;
+              max-height: none !important;
+              max-width: none !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              overflow: visible !important;
+              background: #FFFFFF !important;
+              box-shadow: none !important;
+              transform: none !important;
+            }
+            .order-ticket-dialog-root .MuiBackdrop-root,
+            .order-ticket-no-print {
+              display: none !important;
             }
             #order-ticket-print-area {
-              position: fixed !important;
-              left: 0 !important;
-              top: 0 !important;
+              position: static !important;
               width: ${paperWidthMm} !important;
+              max-width: ${paperWidthMm} !important;
               padding: 0 !important;
               margin: 0 !important;
-              background: #fff !important;
+              background: #FFFFFF !important;
+            }
+            .order-ticket-page-break {
+              page-break-after: always !important;
+              break-after: page !important;
             }
           }
         `}</style>
       )}
 
       <Stack
+        className="order-ticket-no-print"
         direction={{ xs: 'column', sm: 'row' }}
         alignItems={{ xs: 'stretch', sm: 'center' }}
         justifyContent="space-between"
@@ -160,7 +193,6 @@ export function OrderTicketPrintDialog({
           px: 2.5,
           py: 1.75,
           borderBottom: (theme) => `1px solid ${theme.vars.palette.divider}`,
-          '@media print': { display: 'none' },
         }}
       >
         <Stack direction="row" alignItems="center" spacing={1}>
@@ -191,49 +223,66 @@ export function OrderTicketPrintDialog({
       </Stack>
 
       <Box
+        className="order-ticket-no-print"
         sx={{
           px: 2.5,
-          py: 1.5,
-          bgcolor: 'background.neutral',
+          py: 1.25,
+          display: 'flex',
+          justifyContent: 'center',
           borderBottom: (theme) => `1px solid ${theme.vars.palette.divider}`,
-          '@media print': { display: 'none' },
         }}
       >
-        <ToggleButtonGroup
-          exclusive
-          fullWidth
-          size="small"
+        <CustomTabs
           value={mode}
-          onChange={(_, val: OrderTicketPrintMode | null) => {
+          onChange={(_, val: OrderTicketPrintMode) => {
             if (val) setMode(val);
           }}
+          sx={{
+            borderRadius: 1.25,
+            bgcolor: 'background.neutral',
+            minHeight: 40,
+            width: 1,
+          }}
+          slotProps={{
+            indicator: {
+              borderRadius: 1,
+              boxShadow: (th) => th.customShadows.z4,
+            },
+            tab: {
+              minHeight: 34,
+              py: 0.5,
+              px: 1.5,
+              flex: 1,
+              typography: 'caption',
+              fontWeight: 700,
+            },
+          }}
         >
-          <ToggleButton value="both">
-            {t('orderTicket.modes.both', { defaultValue: 'Ambas (Pedido + Cozinha)' })}
-          </ToggleButton>
-          <ToggleButton value="delivery">
-            {t('orderTicket.modes.delivery', { defaultValue: 'Pedido / Entregador' })}
-          </ToggleButton>
-          <ToggleButton value="kitchen">
-            {t('orderTicket.modes.kitchen', { defaultValue: 'Cozinha' })}
-          </ToggleButton>
-        </ToggleButtonGroup>
+          <Tab
+            value="both"
+            label="Ambas"
+            icon={
+              <Label variant={mode === 'both' ? 'filled' : 'soft'} color="default">
+                2
+              </Label>
+            }
+            iconPosition="end"
+          />
+          <Tab value="delivery" label="Entregador" />
+          <Tab value="kitchen" label="Cozinha" />
+        </CustomTabs>
       </Box>
 
       <DialogContent
+        className="order-ticket-dialog-content"
         sx={{
           bgcolor: 'grey.100',
           py: 3,
-          '@media print': {
-            p: 0,
-            bgcolor: '#fff',
-            overflow: 'visible',
-          },
         }}
       >
         <Box id="order-ticket-print-area">
           {showDelivery && (
-            <Box>
+            <Box className={showKitchen ? 'order-ticket-page-break' : undefined}>
               <OrderTicketRenderer
                 order={order}
                 enterprise={enterprise}
@@ -244,32 +293,19 @@ export function OrderTicketPrintDialog({
           )}
 
           {showDelivery && showKitchen && (
-            <>
-              <Divider
-                sx={{
-                  my: 2.5,
-                  borderStyle: 'dashed',
-                  '@media print': { display: 'none' },
-                }}
-              >
-                <Typography variant="caption" color="text.secondary">
-                  {t('orderTicket.printDialog.cutLine', {
-                    defaultValue: 'Corte térmico — Via Cozinha',
-                  })}
-                </Typography>
-              </Divider>
-              <Box
-                sx={{
-                  display: 'none',
-                  '@media print': {
-                    display: 'block',
-                    breakAfter: 'page',
-                    pageBreakAfter: 'always',
-                    height: 0,
-                  },
-                }}
-              />
-            </>
+            <Divider
+              className="order-ticket-no-print"
+              sx={{
+                my: 2.5,
+                borderStyle: 'dashed',
+              }}
+            >
+              <Typography variant="caption" color="text.secondary">
+                {t('orderTicket.printDialog.cutLine', {
+                  defaultValue: 'Corte térmico — Cozinha',
+                })}
+              </Typography>
+            </Divider>
           )}
 
           {showKitchen && (
