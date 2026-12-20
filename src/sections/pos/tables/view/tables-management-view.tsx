@@ -1,4 +1,3 @@
-import type { Sale } from 'src/api/firestore/sales';
 import type { Enterprise } from 'src/api/firestore/platform';
 import type { DiningTable, TableSession } from 'src/api/firestore/tables';
 import type {
@@ -44,7 +43,6 @@ import {
   subscribeTables,
   closeTableSession,
   openNewTableSession,
-  buildTableReceiptSale,
   submitWaiterTableOrder,
   subscribeOpenTableSessions,
   setEnterpriseTableOrdersEnabled,
@@ -62,9 +60,9 @@ import { usePopover, CustomPopover } from 'src/components/custom-popover';
 import { useAuthContext } from 'src/auth/hooks';
 
 import { TableQrDialog } from '../table-qr-dialog';
-import { ReceiptDialog } from '../../receipt-dialog';
 import { TableFormDialog } from '../table-form-dialog';
 import { TableSessionDrawer } from '../table-session-drawer';
+import { OrderTicketPrintDialog } from '../../order-ticket/order-ticket-print-dialog';
 
 // ----------------------------------------------------------------------
 
@@ -86,7 +84,7 @@ export function TablesManagementView() {
   const [qrTable, setQrTable] = useState<DiningTable | null>(null);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
+  const [ticketOrder, setTicketOrder] = useState<OnlineOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [globalTablesEnabled, setGlobalTablesEnabled] = useState(true);
   const [hasOpenCash, setHasOpenCash] = useState<boolean>(true);
@@ -328,17 +326,33 @@ export function TablesManagementView() {
         toast.info('Nenhum item lançado nesta comanda para imprimir.');
         return;
       }
-      const sale = buildTableReceiptSale({
+      const subtotal = items.reduce((acc, it) => acc + Number(it.lineTotal || 0), 0);
+      const serviceFee = includeServiceFee ? Number((subtotal * 0.1).toFixed(2)) : 0;
+      const now = new Date().toISOString();
+      setTicketOrder({
+        id: session.id,
         code: `COM-M${table.number}`,
+        status: 'accepted',
+        fulfillmentStatus: 'preparing',
+        customerName: session.customerName || `Mesa ${table.number}`,
+        customerPhone: session.customerPhone || '',
+        deliveryType: 'table',
+        deliveryFee: serviceFee,
+        paymentMethod: 'cash',
+        paymentChannel: 'on_delivery',
+        paymentStatus: 'pay_on_delivery',
+        orderSource: 'waiter',
+        tableId: table.id,
         tableNumber: table.number,
-        comandaName: session.customerName,
-        customerPhone: session.customerPhone,
+        tableSessionId: session.id,
         waiterName: session.waiterName,
         items,
-        includeServiceFee,
-        createdAt: session.openedAt,
+        subtotal,
+        total: subtotal + serviceFee,
+        notes: includeServiceFee ? 'Inclui taxa de serviço (10%).' : undefined,
+        createdAt: session.openedAt || now,
+        updatedAt: now,
       });
-      setReceiptSale(sale);
     },
     []
   );
@@ -352,13 +366,29 @@ export function TablesManagementView() {
         toast.info('Nenhum item lançado nesta mesa para imprimir.');
         return;
       }
-      const sale = buildTableReceiptSale({
+      const subtotal = items.reduce((acc, it) => acc + Number(it.lineTotal || 0), 0);
+      const now = new Date().toISOString();
+      setTicketOrder({
+        id: table.id,
         code: `MESA-${table.number}`,
+        status: 'accepted',
+        fulfillmentStatus: 'preparing',
+        customerName: `Todas (${tableSessList.length} comandas)`,
+        customerPhone: '',
+        deliveryType: 'table',
+        deliveryFee: 0,
+        paymentMethod: 'cash',
+        paymentChannel: 'on_delivery',
+        paymentStatus: 'pay_on_delivery',
+        orderSource: 'waiter',
+        tableId: table.id,
         tableNumber: table.number,
-        comandaName: `Todas (${tableSessList.length} comandas)`,
         items,
+        subtotal,
+        total: subtotal,
+        createdAt: now,
+        updatedAt: now,
       });
-      setReceiptSale(sale);
     },
     [orders]
   );
@@ -366,17 +396,13 @@ export function TablesManagementView() {
   const handlePrintSingleOrder = useCallback(
     (order: OnlineOrder) => {
       if (!selectedTable) return;
-      const sale = buildTableReceiptSale({
-        code: order.code || order.id,
-        tableNumber: selectedTable.number,
-        comandaName: selectedSession?.customerName,
-        customerPhone: order.customerPhone || selectedSession?.customerPhone,
+      setTicketOrder({
+        ...order,
+        tableNumber: order.tableNumber || selectedTable.number,
+        customerName: order.customerName || selectedSession?.customerName || `Mesa ${selectedTable.number}`,
+        customerPhone: order.customerPhone || selectedSession?.customerPhone || '',
         waiterName: order.waiterName || selectedSession?.waiterName,
-        items: order.items,
-        notes: order.notes,
-        createdAt: order.createdAt,
       });
-      setReceiptSale(sale);
     },
     [selectedSession, selectedTable]
   );
@@ -921,11 +947,11 @@ export function TablesManagementView() {
         )}
       </CustomPopover>
 
-      {receiptSale && (
-        <ReceiptDialog
-          open={Boolean(receiptSale)}
-          onClose={() => setReceiptSale(null)}
-          sale={receiptSale}
+      {ticketOrder && (
+        <OrderTicketPrintDialog
+          open={Boolean(ticketOrder)}
+          onClose={() => setTicketOrder(null)}
+          order={ticketOrder}
           enterprise={enterprise}
         />
       )}

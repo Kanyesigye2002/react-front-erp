@@ -1,16 +1,22 @@
 import type { OnlineOrder } from 'src/api/firestore/online-orders';
 
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
+import Card from '@mui/material/Card';
+import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
+import Tooltip from '@mui/material/Tooltip';
+import Checkbox from '@mui/material/Checkbox';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import LoadingButton from '@mui/lab/LoadingButton';
 
 import { fTime } from 'src/utils/format-time';
 
+import { varAlpha } from 'src/theme/styles';
+
+import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
 
 import { resolveOrderStationItems } from '../kitchen-station-domain';
@@ -25,16 +31,16 @@ import type { KitchenStationConfig } from '../kitchen-station-domain';
 
 // ----------------------------------------------------------------------
 
-const SLA_BG: Record<KitchenSlaLevel, string> = {
-  on_time: '#22A055',
-  warning: '#E59500',
-  delayed: '#DC2626',
+const SLA_COLOR: Record<KitchenSlaLevel, 'success' | 'warning' | 'error'> = {
+  on_time: 'success',
+  warning: 'warning',
+  delayed: 'error',
 };
 
-const CHANNEL_ACCENT: Record<OnlineOrder['deliveryType'], { border: string; badgeBg: string; label: string }> = {
-  table: { border: '#7C3AED', badgeBg: '#7C3AED', label: 'Mesa' },
-  delivery: { border: '#0284C7', badgeBg: '#0284C7', label: 'Delivery' },
-  pickup: { border: '#EA580C', badgeBg: '#EA580C', label: 'Retirada' },
+const SLA_LABEL: Record<KitchenSlaLevel, string> = {
+  on_time: 'No prazo',
+  warning: 'Atenção',
+  delayed: 'Atrasado',
 };
 
 type Props = {
@@ -76,15 +82,18 @@ export function KitchenStationBoard({
           alignItems: 'center',
           justifyContent: 'center',
           p: 4,
-          color: '#6B7280',
           gap: 1.5,
         }}
       >
-        <Iconify icon="solar:check-circle-bold-duotone" width={64} sx={{ color: '#22A055' }} />
-        <Typography variant="h4" sx={{ fontWeight: 700, color: '#111827' }}>
+        <Iconify
+          icon="solar:check-circle-bold-duotone"
+          width={64}
+          sx={{ color: 'success.main' }}
+        />
+        <Typography variant="h4" sx={{ fontWeight: 700, color: 'text.primary' }}>
           {station.name} em dia!
         </Typography>
-        <Typography variant="body1" sx={{ color: '#6B7280' }}>
+        <Typography variant="body1" sx={{ color: 'text.secondary' }}>
           Novos pedidos desta praça aparecerão aqui automaticamente por ordem de chegada.
         </Typography>
       </Box>
@@ -98,9 +107,9 @@ export function KitchenStationBoard({
       sx={{
         flex: 1,
         minHeight: 0,
-        p: 1.5,
+        p: 2,
         display: 'grid',
-        gap: 1.5,
+        gap: 2,
         gridTemplateColumns: {
           xs: '1fr',
           sm: 'repeat(2, minmax(0, 1fr))',
@@ -109,10 +118,10 @@ export function KitchenStationBoard({
         overflowY: { xs: 'auto', md: 'hidden' },
       }}
     >
-      {visibleOrders.map((order) => {
+      {visibleOrders.map((order, index) => {
         const elapsedSec = computeElapsedSeconds(order, nowMs);
         const sla = getKitchenSlaLevel(elapsedSec / 60, targetMinutes);
-        const accent = CHANNEL_ACCENT[order.deliveryType] || CHANNEL_ACCENT.pickup;
+        const slaColor = SLA_COLOR[sla];
         const stationItems = resolveOrderStationItems(order, station, productCategoryById);
         const itemsToRender =
           stationItems.length > 0
@@ -123,137 +132,142 @@ export function KitchenStationBoard({
           order.kitchenStationProgress?.[station.id]?.checkedItemKeys || []
         );
 
-        const primaryTitle =
+        const channelMeta =
           order.deliveryType === 'table'
-            ? order.tableNumber
-              ? `Mesa ${order.tableNumber}`
-              : `Mesa #${order.code}`
-            : `Pedido #${order.code}`;
+            ? {
+                label: order.tableNumber ? `Mesa ${order.tableNumber}` : 'Mesa',
+                color: 'warning' as const,
+                icon: 'solar:plate-bold-duotone',
+              }
+            : order.deliveryType === 'delivery'
+              ? {
+                  label: 'Delivery',
+                  color: 'info' as const,
+                  icon: 'solar:scooter-bold-duotone',
+                }
+              : {
+                  label: 'Retirada',
+                  color: 'secondary' as const,
+                  icon: 'solar:bag-check-bold-duotone',
+                };
 
         const subActor =
           order.deliveryType === 'table'
-            ? order.waiterName || 'Garçom'
+            ? order.waiterName || order.customerName || 'Garçom'
             : order.customerName || 'Balcão';
 
-        const concludeLabel = nextStationName ? `Enviar → ${nextStationName}` : 'Concluir';
+        const concludeLabel = nextStationName
+          ? `Enviar → ${nextStationName}`
+          : 'Marcar como Pronto';
 
         return (
-          <Box
+          <Card
             key={order.id}
             sx={{
               display: 'flex',
               flexDirection: 'column',
               minHeight: 0,
               height: '100%',
-              bgcolor: '#FFFFFF',
-              borderRadius: 2,
-              border: '1px solid #E5E7EB',
-              borderLeft: `5px solid ${accent.border}`,
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.06)',
-              overflow: 'hidden',
+              borderWidth: sla === 'delayed' ? 2 : 1,
+              borderStyle: 'solid',
+              borderColor: (theme) =>
+                sla === 'delayed'
+                  ? theme.vars.palette.error.main
+                  : sla === 'warning'
+                    ? theme.vars.palette.warning.main
+                    : theme.vars.palette.divider,
             }}
           >
-            {/* Header */}
-            <Box sx={{ px: 2, pt: 1.5, pb: 1.25 }}>
-              <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1}>
+            {/* Cabeçalho padrão do sistema */}
+            <Box
+              sx={{
+                p: 2,
+                bgcolor: (theme) => varAlpha(theme.vars.palette[slaColor].mainChannel, 0.12),
+                borderBottom: (theme) => `1px solid ${theme.vars.palette.divider}`,
+              }}
+            >
+              <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
                 <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-                  <Box
-                    sx={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: '50%',
-                      bgcolor: sla === 'delayed' ? '#DC2626' : '#EF4444',
-                      flexShrink: 0,
-                    }}
-                  />
                   <Typography
-                    noWrap
                     sx={{
-                      fontWeight: 800,
-                      color: '#111827',
-                      fontSize: `${1.35 * fontScale}rem`,
-                      lineHeight: 1.15,
+                      fontWeight: 900,
+                      fontSize: `${1.25 * fontScale}rem`,
                     }}
                   >
-                    {primaryTitle}
+                    #{index + 1}
                   </Typography>
+                  <Label
+                    variant="filled"
+                    color={channelMeta.color}
+                    startIcon={<Iconify icon={channelMeta.icon} width={15} />}
+                  >
+                    {channelMeta.label}
+                  </Label>
                 </Stack>
 
-                <Box
-                  sx={{
-                    px: 1.1,
-                    py: 0.35,
-                    borderRadius: 1,
-                    bgcolor: SLA_BG[sla],
-                    color: '#FFFFFF',
-                    fontFamily: 'monospace',
-                    fontWeight: 800,
-                    fontSize: `${1.05 * fontScale}rem`,
-                    lineHeight: 1.1,
-                    flexShrink: 0,
-                  }}
-                >
-                  {formatKitchenTimer(elapsedSec)}
-                </Box>
+                <Stack alignItems="flex-end" sx={{ flexShrink: 0 }}>
+                  <Typography
+                    color={`${slaColor}.main`}
+                    sx={{
+                      fontWeight: 900,
+                      fontVariantNumeric: 'tabular-nums',
+                      fontSize: `${1.35 * fontScale}rem`,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {formatKitchenTimer(elapsedSec)}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    color={`${slaColor}.main`}
+                    sx={{ fontWeight: 700, mt: 0.25 }}
+                  >
+                    {SLA_LABEL[sla]}
+                  </Typography>
+                </Stack>
               </Stack>
 
               <Stack
                 direction="row"
+                justifyContent="space-between"
                 alignItems="center"
-                spacing={0.75}
-                sx={{ mt: 0.75, flexWrap: 'wrap' }}
+                spacing={1}
+                sx={{ mt: 1 }}
               >
-                <Chip
-                  size="small"
-                  label={accent.label}
-                  sx={{
-                    height: 20,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    bgcolor: accent.badgeBg,
-                    color: '#FFFFFF',
-                    borderRadius: 0.75,
-                  }}
-                />
                 <Typography
                   noWrap
                   sx={{
-                    fontSize: `${0.85 * fontScale}rem`,
-                    color: '#4B5563',
-                    fontWeight: 600,
+                    fontWeight: 800,
+                    fontSize: `${1.05 * fontScale}rem`,
+                    color: 'text.primary',
                   }}
                 >
                   {subActor}
                 </Typography>
                 <Typography
-                  sx={{
-                    fontSize: `${0.78 * fontScale}rem`,
-                    color: '#9CA3AF',
-                    ml: 'auto !important',
-                  }}
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ flexShrink: 0, fontFamily: 'monospace', fontWeight: 600 }}
                 >
-                  {order.createdAt ? fTime(order.createdAt) : ''}
+                  #{order.code} • {order.createdAt ? fTime(order.createdAt) : ''}
                 </Typography>
               </Stack>
             </Box>
 
-            <Divider sx={{ borderColor: '#F3F4F6' }} />
-
-            {/* Scrollable Items */}
+            {/* Lista de itens com o mesmo padrão de Checkbox de /dashboard/pos/kitchen */}
             <Box
               sx={{
                 flex: 1,
                 minHeight: 0,
                 overflowY: 'auto',
-                px: 1.5,
-                py: 1.25,
+                p: 1.75,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 1,
+                gap: 1.25,
               }}
             >
               {itemsToRender.map(({ item, originalIndex }) => {
-                const isChecked = checkedKeys.has(String(originalIndex));
+                const checked = checkedKeys.has(String(originalIndex));
                 const complementsText = (item.complements || [])
                   .map((c) => `${c.qty > 1 ? `${c.qty}x ` : ''}${c.optionName}`)
                   .join(', ');
@@ -263,61 +277,38 @@ export function KitchenStationBoard({
                     key={`${order.id}-${originalIndex}`}
                     onClick={() => onToggleItemCheck(order, originalIndex)}
                     sx={{
-                      p: 1,
-                      borderRadius: 1.5,
+                      p: 1.1,
+                      borderRadius: 1,
                       cursor: 'pointer',
-                      border: isChecked ? '1px solid #D1D5DB' : '1px solid transparent',
-                      bgcolor: isChecked ? '#F9FAFB' : 'transparent',
-                      transition: 'background-color 0.15s ease',
-                      '&:hover': { bgcolor: '#F3F4F6' },
+                      bgcolor: checked ? 'action.hover' : 'background.neutral',
+                      opacity: checked ? 0.58 : 1,
+                      transition: 'opacity 0.15s ease, background-color 0.15s ease',
                     }}
                   >
-                    <Stack direction="row" alignItems="flex-start" spacing={1}>
-                      <Iconify
-                        icon={
-                          isChecked
-                            ? 'solar:check-circle-bold'
-                            : 'ic:outline-radio-button-unchecked'
-                        }
-                        width={Math.round(22 * fontScale)}
-                        sx={{
-                          mt: 0.2,
-                          flexShrink: 0,
-                          color: isChecked ? '#22A055' : '#9CA3AF',
-                        }}
-                      />
+                    <Stack direction="row" spacing={1} alignItems="flex-start">
+                      <Checkbox size="small" checked={checked} sx={{ p: 0.25, mt: 0.25 }} />
 
-                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography
                           sx={{
-                            fontSize: `${1.12 * fontScale}rem`,
                             fontWeight: 700,
+                            fontSize: `${1.05 * fontScale}rem`,
+                            textDecoration: checked ? 'line-through' : 'none',
                             lineHeight: 1.3,
-                            color: isChecked ? '#9CA3AF' : '#111827',
-                            textDecoration: isChecked ? 'line-through' : 'none',
+                            color: 'text.primary',
                             wordBreak: 'break-word',
                           }}
                         >
-                          <Box
-                            component="span"
-                            sx={{
-                              mr: 0.75,
-                              color: isChecked ? '#9CA3AF' : '#111827',
-                              fontWeight: 800,
-                            }}
-                          >
-                            {item.qty}x
-                          </Box>
-                          {item.productName}
+                          {item.qty}x {item.productName}
                         </Typography>
 
                         {complementsText && (
                           <Typography
                             sx={{
                               mt: 0.25,
-                              fontSize: `${0.92 * fontScale}rem`,
-                              color: isChecked ? '#9CA3AF' : '#4B5563',
-                              textDecoration: isChecked ? 'line-through' : 'none',
+                              fontSize: `${0.88 * fontScale}rem`,
+                              color: 'text.secondary',
+                              textDecoration: checked ? 'line-through' : 'none',
                               lineHeight: 1.3,
                             }}
                           >
@@ -326,20 +317,15 @@ export function KitchenStationBoard({
                         )}
 
                         {item.notes && (
-                          <Box
-                            sx={{
-                              mt: 0.5,
-                              px: 1,
-                              py: 0.35,
-                              borderRadius: 1,
-                              bgcolor: '#FEF3C7',
-                              color: '#92400E',
-                              fontSize: `${0.85 * fontScale}rem`,
-                              fontWeight: 600,
-                            }}
+                          <Alert
+                            severity="warning"
+                            icon={<Iconify icon="solar:danger-triangle-bold" width={16} />}
+                            sx={{ mt: 0.75, py: 0, px: 1, '& .MuiAlert-message': { py: 0.5 } }}
                           >
-                            Obs: {item.notes}
-                          </Box>
+                            <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                              {item.notes}
+                            </Typography>
+                          </Alert>
                         )}
                       </Box>
                     </Stack>
@@ -348,69 +334,53 @@ export function KitchenStationBoard({
               })}
 
               {order.notes && (
-                <Box
-                  sx={{
-                    mt: 'auto',
-                    p: 1.1,
-                    borderRadius: 1.25,
-                    bgcolor: '#FEF2F2',
-                    border: '1px solid #FECACA',
-                    color: '#991B1B',
-                    fontSize: `${0.9 * fontScale}rem`,
-                    fontWeight: 600,
-                  }}
-                >
-                  Obs. pedido: {order.notes}
-                </Box>
+                <Alert severity="info" sx={{ mt: 'auto', py: 0.5 }}>
+                  <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                    Obs. do pedido: {order.notes}
+                  </Typography>
+                </Alert>
               )}
             </Box>
 
-            {/* Footer Actions */}
-            <Box
-              sx={{
-                p: 1.25,
-                pt: 1,
-                borderTop: '1px solid #F3F4F6',
-                bgcolor: '#FAFAFA',
-              }}
-            >
+            <Divider />
+
+            {/* Rodapé fixo: Imprimir notinha + Marcar como Pronto */}
+            <Box sx={{ p: 1.5 }}>
               <Stack direction="row" spacing={1} alignItems="center">
-                <IconButton
-                  onClick={() => onPrintOrder(order)}
-                  aria-label="Imprimir notinha da cozinha"
-                  sx={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 1.25,
-                    border: '1px solid #D1D5DB',
-                    bgcolor: '#FFFFFF',
-                    color: '#374151',
-                    '&:hover': { bgcolor: '#F3F4F6' },
-                  }}
-                >
-                  <Iconify icon="solar:printer-minimalistic-bold" width={22} />
-                </IconButton>
+                <Tooltip title="Imprimir pedido (notinha)">
+                  <IconButton
+                    onClick={() => onPrintOrder(order)}
+                    aria-label="Imprimir pedido"
+                    sx={{
+                      width: 46,
+                      height: 46,
+                      borderRadius: 1.25,
+                      border: (theme) => `1px solid ${theme.vars.palette.divider}`,
+                    }}
+                  >
+                    <Iconify icon="solar:printer-minimalistic-bold" width={22} />
+                  </IconButton>
+                </Tooltip>
 
                 <LoadingButton
                   fullWidth
+                  size="large"
                   variant="contained"
+                  color="success"
                   loading={updatingId === order.id}
                   onClick={() => onConcludeOrder(order)}
+                  startIcon={<Iconify icon="solar:check-circle-bold" />}
                   sx={{
-                    height: 44,
-                    borderRadius: 1.25,
-                    fontSize: `${1 * fontScale}rem`,
+                    height: 46,
+                    fontSize: `${0.95 * fontScale}rem`,
                     fontWeight: 800,
-                    bgcolor: '#3CA55C',
-                    color: '#FFFFFF',
-                    '&:hover': { bgcolor: '#2F8B4B' },
                   }}
                 >
                   {concludeLabel}
                 </LoadingButton>
               </Stack>
             </Box>
-          </Box>
+          </Card>
         );
       })}
     </Box>
@@ -425,7 +395,7 @@ export function KitchenQueueOverflowHint({ count }: { count: number }) {
       disableRipple
       sx={{
         pointerEvents: 'none',
-        color: '#374151',
+        color: 'text.secondary',
         fontWeight: 700,
         fontSize: 13,
         minWidth: 0,

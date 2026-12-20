@@ -1,25 +1,29 @@
 import type { OnlineOrder } from 'src/api/firestore/online-orders';
 
 import Box from '@mui/material/Box';
+import Card from '@mui/material/Card';
 import Stack from '@mui/material/Stack';
 import { keyframes } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
+import { varAlpha } from 'src/theme/styles';
+
+import { Label } from 'src/components/label';
 import { Iconify } from 'src/components/iconify';
 
 // ----------------------------------------------------------------------
 
 const pulseGlow = keyframes`
   0% {
-    box-shadow: 0 0 0 0 rgba(56, 211, 153, 0.75);
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55);
     transform: scale(1);
   }
   50% {
-    box-shadow: 0 0 28px 6px rgba(56, 211, 153, 0.45);
-    transform: scale(1.015);
+    box-shadow: 0 0 24px 6px rgba(34, 197, 94, 0.35);
+    transform: scale(1.01);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(56, 211, 153, 0);
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
     transform: scale(1);
   }
 `;
@@ -42,7 +46,7 @@ export function PickupDisplayBoard({ preparing, ready, highlightedIds }: Props) 
         flexDirection: 'column',
         p: 2,
         gap: 2,
-        bgcolor: '#0F171E',
+        bgcolor: 'background.default',
       }}
     >
       {latestHighlighted && (
@@ -51,8 +55,8 @@ export function PickupDisplayBoard({ preparing, ready, highlightedIds }: Props) 
             px: 3,
             py: 1.75,
             borderRadius: 2,
-            bgcolor: '#10B981',
-            color: '#06281E',
+            bgcolor: 'success.main',
+            color: 'success.contrastText',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -68,11 +72,10 @@ export function PickupDisplayBoard({ preparing, ready, highlightedIds }: Props) 
               letterSpacing: 0.4,
             }}
           >
-            PEDIDO #{latestHighlighted.code}
             {latestHighlighted.customerName?.trim()
-              ? ` — ${latestHighlighted.customerName.trim().toUpperCase()}`
-              : ''}{' '}
-            PRONTO PARA RETIRADA!
+              ? `${latestHighlighted.customerName.trim().toUpperCase()} — `
+              : ''}
+            #{latestHighlighted.code} PRONTO PARA RETIRADA!
           </Typography>
         </Box>
       )}
@@ -87,138 +90,122 @@ export function PickupDisplayBoard({ preparing, ready, highlightedIds }: Props) 
         }}
       >
         {/* EM PREPARO */}
-        <Box
+        <Card
           sx={{
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
-            borderRadius: 2,
             overflow: 'hidden',
-            bgcolor: '#161F28',
-            border: '1px solid #243240',
+            border: (theme) => `1px solid ${theme.vars.palette.divider}`,
           }}
         >
           <Box
             sx={{
               px: 2.5,
               py: 1.5,
-              bgcolor: '#F5B742',
-              color: '#111827',
+              bgcolor: 'warning.main',
+              color: 'warning.contrastText',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
             }}
           >
-            <Typography sx={{ fontWeight: 900, fontSize: '1.45rem', letterSpacing: 1 }}>
+            <Typography sx={{ fontWeight: 900, fontSize: '1.4rem', letterSpacing: 1 }}>
               EM PREPARO
             </Typography>
-            <Typography sx={{ fontWeight: 900, fontSize: '1.35rem', opacity: 0.85 }}>
+            <Label variant="filled" color="default" sx={{ fontSize: '1rem', fontWeight: 900 }}>
               {preparing.length}
-            </Typography>
+            </Label>
           </Box>
 
-          <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2.25 }}>
+          <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2 }}>
             {preparing.length === 0 ? (
-              <Typography sx={{ color: '#8A99A8', fontSize: '1.15rem' }}>
+              <Typography sx={{ color: 'text.secondary', fontSize: '1.1rem' }}>
                 Nenhum pedido
               </Typography>
             ) : (
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 1.75,
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                }}
-              >
+              <Stack spacing={1.5}>
                 {preparing.map((order) => {
                   const customerName = order.customerName?.trim();
                   return (
                     <Box
                       key={order.id}
                       sx={{
-                        p: 2,
-                        borderRadius: 2,
-                        bgcolor: '#1E2A36',
-                        border: '1px solid #2C3B4B',
-                        borderLeft: '5px solid #F5B742',
+                        px: 2.5,
+                        py: 2,
+                        borderRadius: 1.5,
+                        bgcolor: 'background.neutral',
+                        border: (theme) => `1px solid ${theme.vars.palette.divider}`,
+                        borderLeft: (theme) => `5px solid ${theme.vars.palette.warning.main}`,
                       }}
                     >
                       <Typography
+                        noWrap
                         sx={{
-                          fontWeight: 900,
-                          fontSize: '2.1rem',
-                          lineHeight: 1.1,
-                          color: '#F8FAFC',
+                          fontWeight: 700,
+                          fontSize: '0.95rem',
+                          color: 'text.secondary',
                           fontFamily: 'monospace',
                         }}
                       >
                         #{order.code}
                       </Typography>
-                      {customerName && (
-                        <Typography
-                          noWrap
-                          sx={{
-                            mt: 0.75,
-                            fontWeight: 700,
-                            fontSize: '1.2rem',
-                            color: '#CBD5E1',
-                          }}
-                        >
-                          {customerName}
-                        </Typography>
-                      )}
+                      <Typography
+                        noWrap
+                        sx={{
+                          mt: 0.25,
+                          fontWeight: 900,
+                          fontSize: { xs: '1.5rem', md: '2rem' },
+                          lineHeight: 1.15,
+                          color: 'text.primary',
+                        }}
+                      >
+                        {customerName || `#${order.code}`}
+                      </Typography>
                     </Box>
                   );
                 })}
-              </Box>
+              </Stack>
             )}
           </Box>
-        </Box>
+        </Card>
 
         {/* PRONTO */}
-        <Box
+        <Card
           sx={{
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
-            borderRadius: 2,
             overflow: 'hidden',
-            bgcolor: '#161F28',
-            border: '1px solid #243240',
+            border: (theme) => `1px solid ${theme.vars.palette.divider}`,
           }}
         >
           <Box
             sx={{
               px: 2.5,
               py: 1.5,
-              bgcolor: '#38D399',
-              color: '#06281E',
+              bgcolor: 'success.main',
+              color: 'success.contrastText',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
             }}
           >
-            <Typography sx={{ fontWeight: 900, fontSize: '1.45rem', letterSpacing: 1 }}>
+            <Typography sx={{ fontWeight: 900, fontSize: '1.4rem', letterSpacing: 1 }}>
               PRONTO
             </Typography>
-            <Typography sx={{ fontWeight: 900, fontSize: '1.35rem', opacity: 0.85 }}>
+            <Label variant="filled" color="default" sx={{ fontSize: '1rem', fontWeight: 900 }}>
               {ready.length}
-            </Typography>
+            </Label>
           </Box>
 
-          <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2.25 }}>
+          <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2 }}>
             {ready.length === 0 ? (
-              <Typography sx={{ color: '#8A99A8', fontSize: '1.15rem' }}>
+              <Typography sx={{ color: 'text.secondary', fontSize: '1.1rem' }}>
                 Nenhum pedido
               </Typography>
             ) : (
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 1.75,
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                }}
-              >
+              <Stack spacing={1.5}>
                 {ready.map((order) => {
                   const customerName = order.customerName?.trim();
                   const isHighlighted = highlightedIds.has(order.id);
@@ -226,56 +213,70 @@ export function PickupDisplayBoard({ preparing, ready, highlightedIds }: Props) 
                     <Box
                       key={order.id}
                       sx={{
-                        p: 2.25,
-                        borderRadius: 2,
-                        bgcolor: isHighlighted ? '#0F3A2E' : '#1A2D2A',
-                        border: isHighlighted ? '2px solid #38D399' : '1px solid #264A41',
-                        borderLeft: '6px solid #38D399',
+                        px: 2.5,
+                        py: 2.25,
+                        borderRadius: 1.5,
+                        bgcolor: (theme) =>
+                          isHighlighted
+                            ? varAlpha(theme.vars.palette.success.mainChannel, 0.2)
+                            : varAlpha(theme.vars.palette.success.mainChannel, 0.1),
+                        border: (theme) =>
+                          isHighlighted
+                            ? `2px solid ${theme.vars.palette.success.main}`
+                            : `1px solid ${varAlpha(theme.vars.palette.success.mainChannel, 0.35)}`,
+                        borderLeft: (theme) => `6px solid ${theme.vars.palette.success.main}`,
                         animation: isHighlighted
                           ? `${pulseGlow} 1.4s ease-in-out infinite`
                           : 'none',
                       }}
                     >
-                      <Stack direction="row" alignItems="center" justifyContent="space-between">
-                        <Typography
-                          sx={{
-                            fontWeight: 900,
-                            fontSize: '2.45rem',
-                            lineHeight: 1.05,
-                            color: '#ECFDF5',
-                            fontFamily: 'monospace',
-                          }}
-                        >
-                          #{order.code}
-                        </Typography>
+                      <Stack
+                        direction="row"
+                        alignItems="center"
+                        justifyContent="space-between"
+                        spacing={1}
+                      >
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Typography
+                            noWrap
+                            sx={{
+                              fontWeight: 700,
+                              fontSize: '1rem',
+                              color: 'text.secondary',
+                              fontFamily: 'monospace',
+                            }}
+                          >
+                            #{order.code}
+                          </Typography>
+                          <Typography
+                            noWrap
+                            sx={{
+                              mt: 0.25,
+                              fontWeight: 900,
+                              fontSize: { xs: '1.75rem', md: '2.35rem' },
+                              lineHeight: 1.1,
+                              color: 'text.primary',
+                            }}
+                          >
+                            {customerName || `#${order.code}`}
+                          </Typography>
+                        </Box>
+
                         {isHighlighted && (
                           <Iconify
                             icon="solar:bell-bing-bold"
-                            width={26}
-                            sx={{ color: '#38D399' }}
+                            width={32}
+                            sx={{ color: 'success.main', flexShrink: 0 }}
                           />
                         )}
                       </Stack>
-                      {customerName && (
-                        <Typography
-                          noWrap
-                          sx={{
-                            mt: 0.75,
-                            fontWeight: 800,
-                            fontSize: '1.35rem',
-                            color: '#A7F3D0',
-                          }}
-                        >
-                          {customerName}
-                        </Typography>
-                      )}
                     </Box>
                   );
                 })}
-              </Box>
+              </Stack>
             )}
           </Box>
-        </Box>
+        </Card>
       </Box>
     </Box>
   );

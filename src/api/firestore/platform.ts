@@ -132,6 +132,7 @@ export type Enterprise = {
   receiptBold?: boolean;
   orderTicketConfig?: OrderTicketConfig;
   kitchenStations?: KitchenStationConfig[];
+  kitchenSlaMinutes?: number;
   // Taxas de Pagamento (Maquininha) e Entrega (DRE)
   defaultDeliveryFee?: number;
   passPaymentFeesToCustomer?: boolean;
@@ -358,6 +359,10 @@ function mapEnterprise(id: string, data: Record<string, unknown>): Enterprise {
     kitchenStations: Array.isArray(data.kitchenStations)
       ? (data.kitchenStations as KitchenStationConfig[])
       : undefined,
+    kitchenSlaMinutes:
+      typeof data.kitchenSlaMinutes === 'number' && data.kitchenSlaMinutes >= 5
+        ? data.kitchenSlaMinutes
+        : undefined,
     defaultDeliveryFee:
       data.defaultDeliveryFee != null ? Number(data.defaultDeliveryFee) : 0,
     passPaymentFeesToCustomer: Boolean(data.passPaymentFeesToCustomer),
@@ -644,6 +649,7 @@ export async function updateEnterpriseSettings(
     uiSettings?: EnterpriseUiSettings;
     orderTicketConfig?: OrderTicketConfig;
     kitchenStations?: KitchenStationConfig[];
+    kitchenSlaMinutes?: number;
     billingAddressSameAsCompany?: boolean;
     billingAddress?: Enterprise['billingAddress'];
   }

@@ -46,12 +46,18 @@ const STATION_COLORS = [
   '#EC4899',
 ];
 
+const SLA_OPTIONS = [10, 15, 20, 30, 45, 60];
+
 type Props = {
   open: boolean;
   onClose: () => void;
   enterpriseId: string;
   initialStations?: KitchenStationConfig[];
-  onSaved: (stations: KitchenStationConfig[]) => void;
+  initialSlaMinutes?: number;
+  onSaved: (payload: {
+    kitchenStations: KitchenStationConfig[];
+    kitchenSlaMinutes: number;
+  }) => void;
 };
 
 function makeStationId(): string {
@@ -63,20 +69,23 @@ export function KitchenStationsDialog({
   onClose,
   enterpriseId,
   initialStations,
+  initialSlaMinutes = 20,
   onSaved,
 }: Props) {
   const [draft, setDraft] = useState<KitchenStationConfig[]>([]);
+  const [slaMinutes, setSlaMinutes] = useState<number>(initialSlaMinutes);
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setSlaMinutes(initialSlaMinutes || 20);
     if (initialStations && initialStations.length > 0) {
       setDraft(initialStations.map((s) => ({ ...s, categoryNames: [...(s.categoryNames || [])] })));
     } else {
       setDraft([{ ...DEFAULT_KITCHEN_STATION, id: makeStationId() }]);
     }
-  }, [open, initialStations]);
+  }, [open, initialStations, initialSlaMinutes]);
 
   useEffect(() => {
     if (!open || !enterpriseId) return;
@@ -140,12 +149,15 @@ export function KitchenStationsDialog({
 
     setSaving(true);
     try {
-      await updateEnterpriseSettings(enterpriseId, { kitchenStations: normalized });
-      onSaved(normalized);
-      toast.success('Praças da cozinha salvas com sucesso!');
+      await updateEnterpriseSettings(enterpriseId, {
+        kitchenStations: normalized,
+        kitchenSlaMinutes: slaMinutes,
+      });
+      onSaved({ kitchenStations: normalized, kitchenSlaMinutes: slaMinutes });
+      toast.success('Configurações da cozinha salvas com sucesso!');
       onClose();
     } catch (error) {
-      toast.error(getFirebaseErrorMessage(error, 'Não foi possível salvar as praças.'));
+      toast.error(getFirebaseErrorMessage(error, 'Não foi possível salvar as configurações.'));
     } finally {
       setSaving(false);
     }
@@ -153,14 +165,13 @@ export function KitchenStationsDialog({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ pb: 1 }}>
+      <DialogTitle sx={{ pb: 1.5 }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
           <Stack direction="row" alignItems="center" spacing={1}>
-            <Iconify icon="solar:monitor-smartphone-bold-duotone" width={24} color="primary.main" />
-            <Typography variant="h6">Praças da Cozinha (Monitores)</Typography>
+            <Iconify icon="solar:settings-bold-duotone" width={24} color="primary.main" />
+            <Typography variant="h6">Configuração da Cozinha (KDS e Praças)</Typography>
           </Stack>
           <Button
-            size="small"
             variant="soft"
             startIcon={<Iconify icon="mingcute:add-line" />}
             onClick={handleAddStation}
@@ -171,7 +182,38 @@ export function KitchenStationsDialog({
       </DialogTitle>
 
       <DialogContent dividers>
-        <Stack spacing={2}>
+        <Stack spacing={2.5} sx={{ pt: 0.5 }}>
+          {/* Meta SLA */}
+          <Card variant="outlined" sx={{ p: 2.5 }}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={2}
+              alignItems={{ xs: 'stretch', sm: 'center' }}
+              justifyContent="space-between"
+            >
+              <Box>
+                <Typography variant="subtitle1">Meta SLA de preparo</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Define o tempo alvo usado no semáforo de atraso do KDS e dos monitores da cozinha.
+                </Typography>
+              </Box>
+
+              <TextField
+                select
+                label="Meta SLA"
+                value={slaMinutes}
+                onChange={(e) => setSlaMinutes(Number(e.target.value))}
+                sx={{ minWidth: 160 }}
+              >
+                {SLA_OPTIONS.map((min) => (
+                  <MenuItem key={min} value={min}>
+                    {min} minutos
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Stack>
+          </Card>
+
           <Alert severity="info" variant="outlined">
             Cada praça é um monitor da cozinha: escolha quais categorias caem nela e para onde o
             pedido vai ao clicar em <strong>Concluir</strong> (outra praça como{' '}
@@ -189,15 +231,14 @@ export function KitchenStationsDialog({
               const targetOptions = draft.filter((other) => other.id !== station.id && other.active);
 
               return (
-                <Card key={station.id} variant="outlined" sx={{ p: 2 }}>
-                  <Stack spacing={2}>
+                <Card key={station.id} variant="outlined" sx={{ p: 2.5 }}>
+                  <Stack spacing={2.5}>
                     <Stack
                       direction={{ xs: 'column', sm: 'row' }}
-                      spacing={1.5}
+                      spacing={2}
                       alignItems={{ xs: 'stretch', sm: 'center' }}
                     >
                       <TextField
-                        size="small"
                         label="Nome da praça"
                         value={station.name}
                         onChange={(e) => handleUpdate(station.id, { name: e.target.value })}
@@ -211,16 +252,19 @@ export function KitchenStationsDialog({
                             key={hex}
                             onClick={() => handleUpdate(station.id, { color: hex })}
                             sx={{
-                              width: 22,
-                              height: 22,
+                              width: 24,
+                              height: 24,
                               borderRadius: '50%',
                               bgcolor: hex,
                               cursor: 'pointer',
-                              border:
+                              border: (theme) =>
                                 station.color === hex
-                                  ? '2px solid #111827'
+                                  ? `2px solid ${theme.vars.palette.text.primary}`
                                   : '2px solid transparent',
-                              boxShadow: station.color === hex ? '0 0 0 2px #fff inset' : 'none',
+                              boxShadow: (theme) =>
+                                station.color === hex
+                                  ? `0 0 0 2px ${theme.vars.palette.background.paper} inset`
+                                  : 'none',
                             }}
                           />
                         ))}
@@ -229,7 +273,6 @@ export function KitchenStationsDialog({
                       <FormControlLabel
                         control={
                           <Switch
-                            size="small"
                             checked={station.active}
                             onChange={(e) => handleUpdate(station.id, { active: e.target.checked })}
                           />
@@ -239,21 +282,19 @@ export function KitchenStationsDialog({
                       />
 
                       <IconButton
-                        size="small"
                         color="error"
                         onClick={() => handleRemove(station.id)}
                         aria-label="Remover praça"
                       >
-                        <Iconify icon="solar:trash-bin-trash-bold" width={18} />
+                        <Iconify icon="solar:trash-bin-trash-bold" width={20} />
                       </IconButton>
                     </Stack>
 
                     <Divider sx={{ borderStyle: 'dashed' }} />
 
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                       <TextField
                         select
-                        size="small"
                         label="O que entra nesta praça"
                         value={station.entryMode}
                         onChange={(e) =>
@@ -272,7 +313,6 @@ export function KitchenStationsDialog({
 
                       <TextField
                         select
-                        size="small"
                         label="Ao concluir, vai para"
                         value={station.nextStationId || ''}
                         onChange={(e) =>
@@ -295,7 +335,6 @@ export function KitchenStationsDialog({
                       <Autocomplete
                         multiple
                         freeSolo
-                        size="small"
                         options={categoryOptions}
                         value={station.categoryNames}
                         onChange={(_, values) =>
@@ -335,7 +374,7 @@ export function KitchenStationsDialog({
           Cancelar
         </Button>
         <LoadingButton variant="contained" loading={saving} onClick={handleSave}>
-          Salvar praças
+          Salvar configurações
         </LoadingButton>
       </DialogActions>
     </Dialog>

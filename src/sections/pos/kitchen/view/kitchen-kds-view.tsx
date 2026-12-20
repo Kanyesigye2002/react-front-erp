@@ -15,7 +15,6 @@ import Button from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 import Checkbox from '@mui/material/Checkbox';
 import MenuItem from '@mui/material/MenuItem';
-import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import LoadingButton from '@mui/lab/LoadingButton';
@@ -45,6 +44,7 @@ import { CustomBreadcrumbs } from 'src/components/custom-breadcrumbs';
 import { useAuthContext } from 'src/auth/hooks';
 
 import { KitchenStationsDialog } from '../kitchen-stations-dialog';
+import { OrderTicketPrintDialog } from '../../order-ticket/order-ticket-print-dialog';
 import {
   playNewOrderChime,
   unlockKitchenAudio,
@@ -97,15 +97,17 @@ export function KitchenKdsView() {
   const [enterprise, setEnterprise] = useState<Enterprise | null>(null);
   const [orders, setOrders] = useState<OnlineOrder[]>([]);
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all');
-  const [targetMinutes, setTargetMinutes] = useState<number>(20);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [audioState, setAudioState] = useState<AudioUnlockState>('suspended');
   const [stationsDialogOpen, setStationsDialogOpen] = useState<boolean>(false);
   const [displayMenuAnchor, setDisplayMenuAnchor] = useState<HTMLElement | null>(null);
+  const [printOrder, setPrintOrder] = useState<OnlineOrder | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const knownIdsRef = useRef<Set<string> | null>(null);
+
+  const targetMinutes = enterprise?.kitchenSlaMinutes ?? 20;
 
   // Carrega dados da empresa (praças configuradas)
   useEffect(() => {
@@ -175,16 +177,11 @@ export function KitchenKdsView() {
   const handleAdvanceOrder = useCallback(
     async (order: OnlineOrder) => {
       if (!enterpriseId) return;
-      const nextStatus = order.fulfillmentStatus === 'accepted' ? 'preparing' : 'ready';
 
       setUpdatingId(order.id);
       try {
-        await updateOnlineOrderStatusCf(enterpriseId, order.id, nextStatus);
-        toast.success(
-          nextStatus === 'preparing'
-            ? `Pedido ${order.code} em preparo!`
-            : `Pedido ${order.code} marcado como pronto!`
-        );
+        await updateOnlineOrderStatusCf(enterpriseId, order.id, 'ready');
+        toast.success(`Pedido ${order.code} marcado como Pronto!`);
       } catch (error) {
         toast.error(getFirebaseErrorMessage(error, 'Não foi possível atualizar o status.'));
       } finally {
@@ -264,35 +261,6 @@ export function KitchenKdsView() {
               {demandCfg.label}
             </Label>
 
-            <TextField
-              select
-              size="small"
-              label="Meta SLA"
-              value={targetMinutes}
-              onChange={(e) => setTargetMinutes(Number(e.target.value))}
-              sx={{ width: 120 }}
-            >
-              {[10, 15, 20, 30, 45].map((min) => (
-                <MenuItem key={min} value={min}>
-                  {min} min
-                </MenuItem>
-              ))}
-            </TextField>
-
-            <Tooltip title="Testar som de novo pedido">
-              <IconButton
-                color="default"
-                aria-label="Testar som de novo pedido"
-                onClick={() => {
-                  unlockKitchenAudio()
-                    .then(() => playNewOrderChime())
-                    .catch(() => {});
-                }}
-              >
-                <Iconify icon="solar:bell-bing-bold" width={21} />
-              </IconButton>
-            </Tooltip>
-
             <Tooltip title={soundEnabled ? 'Som ativo' : 'Som mudo'}>
               <IconButton
                 color={soundEnabled ? 'primary' : 'default'}
@@ -316,7 +284,7 @@ export function KitchenKdsView() {
               startIcon={<Iconify icon="solar:settings-bold-duotone" width={18} />}
               onClick={() => setStationsDialogOpen(true)}
             >
-              Praças
+              Configuração
             </Button>
 
             <Button
@@ -345,8 +313,8 @@ export function KitchenKdsView() {
           }}
           sx={{ mb: 2, cursor: 'pointer' }}
         >
-          O navegador bloqueou o som automático. Clique aqui (ou no sino de teste) para ativar os
-          alertas sonoros a cada novo pedido.
+          O navegador bloqueou o som automático. Clique aqui para ativar os alertas sonoros a cada
+          novo pedido.
         </Alert>
       )}
 
@@ -714,28 +682,37 @@ export function KitchenKdsView() {
                         )}
                       </Stack>
 
-                      {/* Ação principal de 1 toque */}
+                      {/* Ação principal de 1 toque + Impressão da notinha */}
                       <Box sx={{ p: 2, pt: 0 }}>
-                        <LoadingButton
-                          fullWidth
-                          size="large"
-                          variant="contained"
-                          color={isPreparing ? 'success' : 'primary'}
-                          loading={updatingId === order.id}
-                          onClick={() => handleAdvanceOrder(order)}
-                          startIcon={
-                            <Iconify
-                              icon={
-                                isPreparing
-                                  ? 'solar:check-circle-bold'
-                                  : 'solar:fire-bold-duotone'
-                              }
-                            />
-                          }
-                          sx={{ fontWeight: 800, py: 1.25 }}
-                        >
-                          {isPreparing ? 'Marcar como Pronto' : 'Iniciar Preparo'}
-                        </LoadingButton>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Tooltip title="Imprimir pedido (notinha)">
+                            <IconButton
+                              onClick={() => setPrintOrder(order)}
+                              aria-label="Imprimir pedido"
+                              sx={{
+                                width: 48,
+                                height: 48,
+                                borderRadius: 1.25,
+                                border: (theme) => `1px solid ${theme.vars.palette.divider}`,
+                              }}
+                            >
+                              <Iconify icon="solar:printer-minimalistic-bold" width={22} />
+                            </IconButton>
+                          </Tooltip>
+
+                          <LoadingButton
+                            fullWidth
+                            size="large"
+                            variant="contained"
+                            color="success"
+                            loading={updatingId === order.id}
+                            onClick={() => handleAdvanceOrder(order)}
+                            startIcon={<Iconify icon="solar:check-circle-bold" />}
+                            sx={{ fontWeight: 800, py: 1.25 }}
+                          >
+                            Marcar como Pronto
+                          </LoadingButton>
+                        </Stack>
                       </Box>
                     </Card>
                   );
@@ -785,9 +762,21 @@ export function KitchenKdsView() {
           onClose={() => setStationsDialogOpen(false)}
           enterpriseId={enterpriseId}
           initialStations={enterprise?.kitchenStations}
-          onSaved={(saved) =>
-            setEnterprise((prev) => (prev ? { ...prev, kitchenStations: saved } : prev))
+          initialSlaMinutes={targetMinutes}
+          onSaved={({ kitchenStations, kitchenSlaMinutes }) =>
+            setEnterprise((prev) =>
+              prev ? { ...prev, kitchenStations, kitchenSlaMinutes } : prev
+            )
           }
+        />
+      )}
+
+      {printOrder && (
+        <OrderTicketPrintDialog
+          open={Boolean(printOrder)}
+          onClose={() => setPrintOrder(null)}
+          order={printOrder}
+          enterprise={enterprise}
         />
       )}
     </DashboardContent>

@@ -350,18 +350,6 @@ export function PosDisplayView() {
     }
   };
 
-  const handleTestSound = async () => {
-    await unlockKitchenAudio();
-    if (prefs.mode === 'kitchen') {
-      await playNewOrderChime();
-    } else {
-      await playOrderReadyChime();
-      if (prefs.mode === 'pickup' && prefs.voiceEnabled) {
-        announcePickupReady('042', 'Maria');
-      }
-    }
-  };
-
   const handleToggleItemCheck = useCallback(
     async (order: OnlineOrder, itemIndex: number) => {
       if (!enterpriseId) return;
@@ -423,8 +411,8 @@ export function PosDisplayView() {
     [enterpriseId, activeStation, stations, productCategoryById]
   );
 
-  const isDark = prefs.mode !== 'kitchen';
   const overflowCount = Math.max(0, stationOrders.length - prefs.columns);
+  const effectiveTargetMinutes = enterprise?.kitchenSlaMinutes ?? prefs.targetMinutes;
 
   const currentMonitorLabel =
     prefs.mode === 'kitchen'
@@ -441,11 +429,11 @@ export function PosDisplayView() {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        bgcolor: isDark ? '#0F171E' : '#F3F4F6',
-        color: isDark ? '#F8FAFC' : '#111827',
+        bgcolor: 'background.default',
+        color: 'text.primary',
       }}
     >
-      {/* Top Compact Bar (no sidebar, no ERP header) */}
+      {/* Top Compact Bar (no sidebar, no ERP header — follows system theme) */}
       <Box
         sx={{
           height: 52,
@@ -455,8 +443,8 @@ export function PosDisplayView() {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 1.5,
-          bgcolor: isDark ? '#0B1218' : '#FFFFFF',
-          borderBottom: isDark ? '1px solid #1E2C3A' : '1px solid #E5E7EB',
+          bgcolor: 'background.paper',
+          borderBottom: (theme) => `1px solid ${theme.vars.palette.divider}`,
         }}
       >
         {/* Left: Monitor Dropdown + Enterprise Name */}
@@ -469,11 +457,9 @@ export function PosDisplayView() {
               py: 0.5,
               fontWeight: 800,
               fontSize: '0.98rem',
-              color: isDark ? '#F8FAFC' : '#111827',
-              bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)',
-              '&:hover': {
-                bgcolor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)',
-              },
+              color: 'text.primary',
+              bgcolor: 'action.hover',
+              '&:hover': { bgcolor: 'action.selected' },
             }}
           >
             {prefs.mode === 'kitchen' && (
@@ -498,7 +484,7 @@ export function PosDisplayView() {
               sx={{
                 fontSize: '0.88rem',
                 fontWeight: 600,
-                color: isDark ? '#94A3B8' : '#6B7280',
+                color: 'text.secondary',
                 display: { xs: 'none', sm: 'block' },
               }}
             >
@@ -515,7 +501,7 @@ export function PosDisplayView() {
                 sx={{
                   fontSize: 13,
                   fontWeight: 700,
-                  color: '#4B5563',
+                  color: 'text.secondary',
                   mr: 0.5,
                   display: { xs: 'none', md: 'block' },
                 }}
@@ -531,7 +517,7 @@ export function PosDisplayView() {
                     const nextCols = prefs.columns === 3 ? 4 : prefs.columns === 4 ? 5 : 3;
                     updatePrefs({ columns: nextCols });
                   }}
-                  sx={{ border: '1px solid #E5E7EB', color: '#374151' }}
+                  sx={{ border: (theme) => `1px solid ${theme.vars.palette.divider}` }}
                 >
                   <Typography sx={{ fontSize: 12, fontWeight: 800, px: 0.5 }}>
                     {prefs.columns}c
@@ -543,9 +529,11 @@ export function PosDisplayView() {
                 <IconButton
                   size="small"
                   onClick={() =>
-                    updatePrefs({ fontScale: Math.max(0.85, Number((prefs.fontScale - 0.1).toFixed(2))) })
+                    updatePrefs({
+                      fontScale: Math.max(0.85, Number((prefs.fontScale - 0.1).toFixed(2))),
+                    })
                   }
-                  sx={{ border: '1px solid #E5E7EB', color: '#374151' }}
+                  sx={{ border: (theme) => `1px solid ${theme.vars.palette.divider}` }}
                 >
                   <Typography sx={{ fontSize: 12, fontWeight: 800 }}>A-</Typography>
                 </IconButton>
@@ -555,9 +543,11 @@ export function PosDisplayView() {
                 <IconButton
                   size="small"
                   onClick={() =>
-                    updatePrefs({ fontScale: Math.min(1.35, Number((prefs.fontScale + 0.1).toFixed(2))) })
+                    updatePrefs({
+                      fontScale: Math.min(1.35, Number((prefs.fontScale + 0.1).toFixed(2))),
+                    })
                   }
-                  sx={{ border: '1px solid #E5E7EB', color: '#374151' }}
+                  sx={{ border: (theme) => `1px solid ${theme.vars.palette.divider}` }}
                 >
                   <Typography sx={{ fontSize: 12, fontWeight: 800 }}>A+</Typography>
                 </IconButton>
@@ -569,48 +559,25 @@ export function PosDisplayView() {
             <Tooltip title={prefs.voiceEnabled ? 'Voz de chamada ativa' : 'Ativar chamada por voz'}>
               <IconButton
                 size="small"
+                color={prefs.voiceEnabled ? 'success' : 'default'}
                 onClick={() => updatePrefs({ voiceEnabled: !prefs.voiceEnabled })}
-                sx={{
-                  border: '1px solid #243240',
-                  color: prefs.voiceEnabled ? '#38D399' : '#94A3B8',
-                }}
+                sx={{ border: (theme) => `1px solid ${theme.vars.palette.divider}` }}
               >
                 <Iconify icon="solar:microphone-3-bold" width={18} />
               </IconButton>
             </Tooltip>
           )}
 
-          <Tooltip title="Testar som">
-            <IconButton
-              size="small"
-              onClick={handleTestSound}
-              sx={{
-                border: isDark ? '1px solid #243240' : '1px solid #E5E7EB',
-                color: isDark ? '#CBD5E1' : '#374151',
-              }}
-            >
-              <Iconify icon="solar:bell-bing-bold" width={18} />
-            </IconButton>
-          </Tooltip>
-
           <Tooltip title={prefs.soundEnabled ? 'Som ativo' : 'Som mudo'}>
             <IconButton
               size="small"
+              color={prefs.soundEnabled ? 'success' : 'default'}
               onClick={() => {
                 const next = !prefs.soundEnabled;
                 updatePrefs({ soundEnabled: next });
                 if (next) unlockKitchenAudio().catch(() => {});
               }}
-              sx={{
-                border: isDark ? '1px solid #243240' : '1px solid #E5E7EB',
-                color: prefs.soundEnabled
-                  ? isDark
-                    ? '#38D399'
-                    : '#16A34A'
-                  : isDark
-                    ? '#64748B'
-                    : '#9CA3AF',
-              }}
+              sx={{ border: (theme) => `1px solid ${theme.vars.palette.divider}` }}
             >
               <Iconify
                 icon={prefs.soundEnabled ? 'solar:volume-loud-bold' : 'solar:volume-cross-bold'}
@@ -622,6 +589,7 @@ export function PosDisplayView() {
           <Button
             size="small"
             variant="outlined"
+            color="inherit"
             onClick={handleToggleFullscreen}
             startIcon={
               <Iconify
@@ -630,8 +598,7 @@ export function PosDisplayView() {
               />
             }
             sx={{
-              borderColor: isDark ? '#243240' : '#D1D5DB',
-              color: isDark ? '#E2E8F0' : '#374151',
+              borderColor: 'divider',
               fontWeight: 700,
               fontSize: 12,
               px: 1.25,
@@ -655,8 +622,8 @@ export function PosDisplayView() {
           sx={{
             px: 2,
             py: 0.75,
-            bgcolor: '#F59E0B',
-            color: '#111827',
+            bgcolor: 'warning.main',
+            color: 'warning.contrastText',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -682,7 +649,7 @@ export function PosDisplayView() {
           columns={prefs.columns}
           fontScale={prefs.fontScale}
           nowMs={nowMs}
-          targetMinutes={prefs.targetMinutes}
+          targetMinutes={effectiveTargetMinutes}
           updatingId={updatingId}
           onToggleItemCheck={handleToggleItemCheck}
           onConcludeOrder={handleConcludeOrder}
