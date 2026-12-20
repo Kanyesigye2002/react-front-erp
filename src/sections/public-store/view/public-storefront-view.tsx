@@ -1645,7 +1645,10 @@ export function PublicStorefrontView() {
           overflow: 'hidden',
           borderTop: (theme) => `1px solid ${theme.vars.palette.divider}`,
           bgcolor: 'background.paper',
-          pb: 'env(safe-area-inset-bottom)',
+          pb:
+            typeof navigator !== 'undefined' && /iPhone/i.test(navigator.userAgent || '')
+              ? 'max(22px, calc(env(safe-area-inset-bottom) + 12px))'
+              : 'env(safe-area-inset-bottom)',
         }}
       >
         <Box sx={{ maxWidth: PUBLIC_STORE_MAX_WIDTH, mx: 'auto' }}>
@@ -2034,7 +2037,11 @@ export function PublicStorefrontView() {
           sx={{
             px: 2.5,
             pt: 1.5,
-            pb: isMobile ? 'calc(16px + env(safe-area-inset-bottom))' : 2.5,
+            pb: isMobile
+              ? typeof navigator !== 'undefined' && /iPhone/i.test(navigator.userAgent || '')
+                ? 'max(28px, calc(16px + env(safe-area-inset-bottom)))'
+                : 'calc(16px + env(safe-area-inset-bottom))'
+              : 2.5,
             borderTop: (theme) => `1px solid ${theme.vars.palette.divider}`,
           }}
         >
