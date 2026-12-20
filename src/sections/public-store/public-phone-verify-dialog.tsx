@@ -155,8 +155,16 @@ export function PublicPhoneVerifyDialog({
       maxWidth="xs"
       fullWidth
       disableEnforceFocus
+      PaperProps={{
+        sx: {
+          m: { xs: 1.5, sm: 4 },
+          width: { xs: 'calc(100% - 24px)', sm: '100%' },
+          maxWidth: { xs: '100%', sm: 444 },
+          borderRadius: 2.5,
+        },
+      }}
     >
-      <DialogContent sx={{ py: 4, px: { xs: 2.5, sm: 4 } }}>
+      <DialogContent sx={{ py: { xs: 3, sm: 4 }, px: { xs: 2, sm: 4 } }}>
         <Stack spacing={3} alignItems="center" sx={{ textAlign: 'center' }}>
           {/* Ícone estilo /auth-demo/split/verify */}
           <Box
@@ -198,8 +206,18 @@ export function PublicPhoneVerifyDialog({
               onComplete={(completedCode) => handleVerify(completedCode)}
               length={6}
               autoFocus
-              gap={1.25}
+              gap={1}
               validateChar={(char) => /^\d$/.test(char)}
+              sx={{
+                gap: { xs: 0.75, sm: 1.25 },
+                '& .MuiOutlinedInput-input': {
+                  px: { xs: 0.5, sm: 1 },
+                  py: { xs: 1.5, sm: 1.75 },
+                  fontSize: { xs: '1.2rem', sm: '1.35rem' },
+                  fontWeight: 800,
+                  textAlign: 'center',
+                },
+              }}
               TextFieldsProps={{
                 placeholder: '•',
                 disabled: sending || verifying,

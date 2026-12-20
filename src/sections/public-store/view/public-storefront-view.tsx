@@ -1645,10 +1645,13 @@ export function PublicStorefrontView() {
           overflow: 'hidden',
           borderTop: (theme) => `1px solid ${theme.vars.palette.divider}`,
           bgcolor: 'background.paper',
-          pb:
-            typeof navigator !== 'undefined' && /iPhone/i.test(navigator.userAgent || '')
-              ? 'max(22px, calc(env(safe-area-inset-bottom) + 12px))'
-              : 'env(safe-area-inset-bottom)',
+          pb: {
+            xs:
+              typeof navigator !== 'undefined' && /iPhone/i.test(navigator.userAgent || '')
+                ? 'max(22px, calc(env(safe-area-inset-bottom) + 12px))'
+                : 'env(safe-area-inset-bottom)',
+            md: 0,
+          },
         }}
       >
         <Box sx={{ maxWidth: PUBLIC_STORE_MAX_WIDTH, mx: 'auto' }}>
@@ -1732,13 +1735,13 @@ export function PublicStorefrontView() {
                       ? 'solar:home-2-bold'
                       : 'solar:home-2-linear'
                   }
-                  width={22}
+                  width={26}
                 />
               }
             />
             <BottomNavigationAction
               value="orders"
-              label={isTableMode ? 'Comanda Mesa' : 'Meus Pedidos'}
+              label={isTableMode ? 'Comanda Mesa' : 'Pedidos'}
               icon={
                 isTableMode && tableStatus?.orders?.length ? (
                   <Badge badgeContent={tableStatus.orders.length} color="primary">
@@ -1748,7 +1751,7 @@ export function PublicStorefrontView() {
                           ? 'solar:clipboard-list-bold'
                           : 'solar:clipboard-list-linear'
                       }
-                      width={22}
+                      width={26}
                     />
                   </Badge>
                 ) : (
@@ -1758,7 +1761,7 @@ export function PublicStorefrontView() {
                         ? 'solar:clipboard-list-bold'
                         : 'solar:clipboard-list-linear'
                     }
-                    width={22}
+                    width={26}
                   />
                 )
               }
@@ -1782,7 +1785,7 @@ export function PublicStorefrontView() {
                         ? 'solar:bag-3-bold'
                         : 'solar:bag-3-linear'
                     }
-                    width={22}
+                    width={26}
                   />
                 </Badge>
               }

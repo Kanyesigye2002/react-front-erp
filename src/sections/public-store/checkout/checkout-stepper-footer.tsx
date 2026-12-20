@@ -40,9 +40,12 @@ export function CheckoutStepperFooter({
         borderTop: (theme) => `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.16)}`,
         boxShadow: (theme) =>
           `0 -4px 16px ${varAlpha(theme.vars.palette.grey['500Channel'], 0.08)}`,
-        pb: IS_IPHONE
-          ? 'max(22px, calc(env(safe-area-inset-bottom) + 12px))'
-          : 'env(safe-area-inset-bottom)',
+        pb: {
+          xs: IS_IPHONE
+            ? 'max(22px, calc(env(safe-area-inset-bottom) + 12px))'
+            : 'env(safe-area-inset-bottom)',
+          md: 0,
+        },
       }}
     >
       <Box
