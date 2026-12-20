@@ -1,5 +1,6 @@
 import type { Unsubscribe } from 'firebase/firestore';
 import type { DeliveryAreaConfig } from 'src/sections/online-store/delivery-area-domain';
+import type { KitchenStationOrderProgress } from 'src/sections/pos/kitchen/kitchen-station-domain';
 import type {
   ComplementGroup,
   SelectedProductComplement,
@@ -107,6 +108,7 @@ export type OnlineOrder = {
   deliveredAt?: string;
   rejectedAt?: string;
   scheduledFor?: string;
+  kitchenStationProgress?: Record<string, KitchenStationOrderProgress>;
   createdAt: string;
   updatedAt: string;
 };
@@ -375,6 +377,10 @@ export function mapOnlineOrder(id: string, data: Record<string, unknown>): Onlin
     deliveredAt: optStr(data.deliveredAt),
     rejectedAt: optStr(data.rejectedAt),
     scheduledFor: optStr(data.scheduledFor),
+    kitchenStationProgress:
+      data.kitchenStationProgress && typeof data.kitchenStationProgress === 'object'
+        ? (data.kitchenStationProgress as Record<string, KitchenStationOrderProgress>)
+        : undefined,
     createdAt: String(data.createdAt ?? ''),
     updatedAt: String(data.updatedAt ?? ''),
   };
@@ -405,6 +411,18 @@ export async function updateOnlineOrderInternalNotes(
   const ref = doc(enterpriseCollection(enterpriseId, 'onlineOrders'), orderId);
   await updateDoc(ref, {
     internalNotes: internalNotes.trim(),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function updateOnlineOrderKitchenProgress(
+  enterpriseId: string,
+  orderId: string,
+  kitchenStationProgress: Record<string, KitchenStationOrderProgress>
+): Promise<void> {
+  const ref = doc(enterpriseCollection(enterpriseId, 'onlineOrders'), orderId);
+  await updateDoc(ref, {
+    kitchenStationProgress,
     updatedAt: new Date().toISOString(),
   });
 }

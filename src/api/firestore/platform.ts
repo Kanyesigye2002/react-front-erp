@@ -1,5 +1,6 @@
 import type { TenantRole } from 'src/auth/firebase-claims';
 import type { OrderTicketConfig } from 'src/sections/pos/order-ticket/order-ticket-config';
+import type { KitchenStationConfig } from 'src/sections/pos/kitchen/kitchen-station-domain';
 import type {
   DeliveryAreaConfig,
   DeliveryRadiusTier,
@@ -130,6 +131,7 @@ export type Enterprise = {
   receiptShowLogo?: boolean;
   receiptBold?: boolean;
   orderTicketConfig?: OrderTicketConfig;
+  kitchenStations?: KitchenStationConfig[];
   // Taxas de Pagamento (Maquininha) e Entrega (DRE)
   defaultDeliveryFee?: number;
   passPaymentFeesToCustomer?: boolean;
@@ -353,6 +355,9 @@ function mapEnterprise(id: string, data: Record<string, unknown>): Enterprise {
       data.orderTicketConfig && typeof data.orderTicketConfig === 'object'
         ? (data.orderTicketConfig as OrderTicketConfig)
         : undefined,
+    kitchenStations: Array.isArray(data.kitchenStations)
+      ? (data.kitchenStations as KitchenStationConfig[])
+      : undefined,
     defaultDeliveryFee:
       data.defaultDeliveryFee != null ? Number(data.defaultDeliveryFee) : 0,
     passPaymentFeesToCustomer: Boolean(data.passPaymentFeesToCustomer),
@@ -638,6 +643,7 @@ export async function updateEnterpriseSettings(
     name?: string;
     uiSettings?: EnterpriseUiSettings;
     orderTicketConfig?: OrderTicketConfig;
+    kitchenStations?: KitchenStationConfig[];
     billingAddressSameAsCompany?: boolean;
     billingAddress?: Enterprise['billingAddress'];
   }

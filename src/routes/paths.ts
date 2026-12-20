@@ -26,6 +26,14 @@ export const paths = {
   page403: '/error/403',
   page404: '/error/404',
   page500: '/error/500',
+  posDisplay: {
+    root: '/pos/display',
+    mode: (mode: 'kitchen' | 'pickup' | 'delivery', stationId?: string) => {
+      const params = new URLSearchParams({ mode });
+      if (stationId) params.set('station', stationId);
+      return `/pos/display?${params.toString()}`;
+    },
+  },
   docs: 'https://docs.minimals.cc',
   changelog: 'https://docs.minimals.cc/changelog',
   zoneStore: 'https://mui.com/store/items/zone-landing-page/',

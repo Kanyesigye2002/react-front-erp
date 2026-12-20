@@ -1,4 +1,5 @@
 import type { ColorType } from 'src/theme/core/palette';
+import type { Enterprise } from 'src/api/firestore/platform';
 import type { OnlineOrder } from 'src/api/firestore/online-orders';
 
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
@@ -7,8 +8,10 @@ import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
 import Card from '@mui/material/Card';
 import Chip from '@mui/material/Chip';
+import Menu from '@mui/material/Menu';
 import Stack from '@mui/material/Stack';
 import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 import Checkbox from '@mui/material/Checkbox';
 import MenuItem from '@mui/material/MenuItem';
@@ -16,6 +19,8 @@ import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import LoadingButton from '@mui/lab/LoadingButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
 
 import { paths } from 'src/routes/paths';
 
@@ -24,6 +29,7 @@ import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 
 import { varAlpha } from 'src/theme/styles';
 import { DashboardContent } from 'src/layouts/dashboard';
+import { getEnterprise } from 'src/api/firestore/platform';
 import {
   subscribeOnlineOrders,
   updateOnlineOrderStatusCf,
@@ -38,6 +44,13 @@ import { CustomBreadcrumbs } from 'src/components/custom-breadcrumbs';
 
 import { useAuthContext } from 'src/auth/hooks';
 
+import { KitchenStationsDialog } from '../kitchen-stations-dialog';
+import {
+  playNewOrderChime,
+  unlockKitchenAudio,
+  subscribeAudioUnlockState,
+  attachAudioUnlockListeners,
+} from '../kitchen-audio';
 import {
   formatKitchenTimer,
   getKitchenSlaLevel,
@@ -47,6 +60,7 @@ import {
   computeKitchenDemandSummary,
 } from '../kitchen-kds-domain';
 
+import type { AudioUnlockState } from '../kitchen-audio';
 import type { KitchenSlaLevel, KitchenDemandLevel } from '../kitchen-kds-domain';
 
 // ----------------------------------------------------------------------
@@ -74,42 +88,42 @@ const DEMAND_CONFIG: Record<
   high: { label: 'Alta demanda', color: 'error', icon: 'solar:flame-bold' },
 };
 
-function playKitchenBell() {
-  try {
-    const AudioCtx =
-      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.18);
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.36);
-  } catch {
-    // ignore audio autoplay restrictions
-  }
-}
-
 // ----------------------------------------------------------------------
 
 export function KitchenKdsView() {
   const { user } = useAuthContext();
   const enterpriseId = user?.enterpriseId as string | undefined;
 
+  const [enterprise, setEnterprise] = useState<Enterprise | null>(null);
   const [orders, setOrders] = useState<OnlineOrder[]>([]);
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all');
   const [targetMinutes, setTargetMinutes] = useState<number>(20);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [audioState, setAudioState] = useState<AudioUnlockState>('suspended');
+  const [stationsDialogOpen, setStationsDialogOpen] = useState<boolean>(false);
+  const [displayMenuAnchor, setDisplayMenuAnchor] = useState<HTMLElement | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const knownIdsRef = useRef<Set<string> | null>(null);
+
+  // Carrega dados da empresa (praças configuradas)
+  useEffect(() => {
+    if (!enterpriseId) return;
+    getEnterprise(enterpriseId)
+      .then((ent) => setEnterprise(ent))
+      .catch(() => {});
+  }, [enterpriseId]);
+
+  // Desbloqueio automático de áudio Web Audio API
+  useEffect(() => {
+    const detach = attachAudioUnlockListeners();
+    const unsub = subscribeAudioUnlockState(setAudioState);
+    return () => {
+      detach();
+      unsub();
+    };
+  }, []);
 
   // Cronômetro ao vivo (1 segundo)
   useEffect(() => {
@@ -127,7 +141,7 @@ export function KitchenKdsView() {
       if (knownIdsRef.current !== null) {
         const hasNew = activeQueue.some((o) => !knownIdsRef.current?.has(o.id));
         if (hasNew && soundEnabled) {
-          playKitchenBell();
+          playNewOrderChime().catch(() => {});
           toast.info('Novo pedido chegou na cozinha!');
         }
       }
@@ -161,12 +175,7 @@ export function KitchenKdsView() {
   const handleAdvanceOrder = useCallback(
     async (order: OnlineOrder) => {
       if (!enterpriseId) return;
-      const nextStatus =
-        order.fulfillmentStatus === 'accepted'
-          ? 'preparing'
-          : order.deliveryType === 'delivery'
-            ? 'out_for_delivery'
-            : 'delivered';
+      const nextStatus = order.fulfillmentStatus === 'accepted' ? 'preparing' : 'ready';
 
       setUpdatingId(order.id);
       try {
@@ -184,6 +193,11 @@ export function KitchenKdsView() {
     },
     [enterpriseId]
   );
+
+  const handleOpenDisplay = (mode: 'kitchen' | 'pickup' | 'delivery') => {
+    setDisplayMenuAnchor(null);
+    window.open(paths.posDisplay.mode(mode), '_blank', 'noopener,noreferrer');
+  };
 
   const demandCfg = DEMAND_CONFIG[demand.demandLevel];
 
@@ -265,11 +279,29 @@ export function KitchenKdsView() {
               ))}
             </TextField>
 
+            <Tooltip title="Testar som de novo pedido">
+              <IconButton
+                color="default"
+                aria-label="Testar som de novo pedido"
+                onClick={() => {
+                  unlockKitchenAudio()
+                    .then(() => playNewOrderChime())
+                    .catch(() => {});
+                }}
+              >
+                <Iconify icon="solar:bell-bing-bold" width={21} />
+              </IconButton>
+            </Tooltip>
+
             <Tooltip title={soundEnabled ? 'Som ativo' : 'Som mudo'}>
               <IconButton
                 color={soundEnabled ? 'primary' : 'default'}
                 aria-label={soundEnabled ? 'Som ativo' : 'Som mudo'}
-                onClick={() => setSoundEnabled((prev) => !prev)}
+                onClick={() => {
+                  const next = !soundEnabled;
+                  setSoundEnabled(next);
+                  if (next) unlockKitchenAudio().catch(() => {});
+                }}
               >
                 <Iconify
                   icon={soundEnabled ? 'solar:volume-loud-bold' : 'solar:volume-cross-bold'}
@@ -277,10 +309,46 @@ export function KitchenKdsView() {
                 />
               </IconButton>
             </Tooltip>
+
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<Iconify icon="solar:settings-bold-duotone" width={18} />}
+              onClick={() => setStationsDialogOpen(true)}
+            >
+              Praças
+            </Button>
+
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<Iconify icon="solar:tv-bold" width={18} />}
+              endIcon={<Iconify icon="eva:arrow-ios-downward-fill" width={16} />}
+              onClick={(e) => setDisplayMenuAnchor(e.currentTarget)}
+            >
+              Tela TV / Tablet
+            </Button>
           </Stack>
         }
         sx={{ mb: 2.5 }}
       />
+
+      {soundEnabled && audioState === 'suspended' && (
+        <Alert
+          severity="warning"
+          onClick={() => {
+            unlockKitchenAudio()
+              .then((st) => {
+                if (st === 'running') toast.success('Alertas sonoros ativados!');
+              })
+              .catch(() => {});
+          }}
+          sx={{ mb: 2, cursor: 'pointer' }}
+        >
+          O navegador bloqueou o som automático. Clique aqui (ou no sino de teste) para ativar os
+          alertas sonoros a cada novo pedido.
+        </Alert>
+      )}
 
         {!enterpriseId ? (
           <EmptyContent filled title="Nenhuma empresa vinculada" />
@@ -666,11 +734,7 @@ export function KitchenKdsView() {
                           }
                           sx={{ fontWeight: 800, py: 1.25 }}
                         >
-                          {isPreparing
-                            ? order.deliveryType === 'delivery'
-                              ? 'Pronto · Enviar entrega'
-                              : 'Marcar como Pronto'
-                            : 'Iniciar Preparo'}
+                          {isPreparing ? 'Marcar como Pronto' : 'Iniciar Preparo'}
                         </LoadingButton>
                       </Box>
                     </Card>
@@ -680,6 +744,52 @@ export function KitchenKdsView() {
             )}
           </Stack>
         )}
+
+      <Menu
+        anchorEl={displayMenuAnchor}
+        open={Boolean(displayMenuAnchor)}
+        onClose={() => setDisplayMenuAnchor(null)}
+      >
+        <MenuItem onClick={() => handleOpenDisplay('kitchen')}>
+          <ListItemIcon>
+            <Iconify icon="solar:chef-hat-bold-duotone" width={20} />
+          </ListItemIcon>
+          <ListItemText
+            primary="Cozinha / Praça (TV ou Tablet)"
+            secondary="Tela limpa sem menu com fila da praça"
+          />
+        </MenuItem>
+        <MenuItem onClick={() => handleOpenDisplay('pickup')}>
+          <ListItemIcon>
+            <Iconify icon="solar:shop-bold-duotone" width={20} />
+          </ListItemIcon>
+          <ListItemText
+            primary="Retirada / Balcão (TV)"
+            secondary="Em preparo e Pronto com nome do cliente e alerta"
+          />
+        </MenuItem>
+        <MenuItem onClick={() => handleOpenDisplay('delivery')}>
+          <ListItemIcon>
+            <Iconify icon="solar:scooter-bold-duotone" width={20} />
+          </ListItemIcon>
+          <ListItemText
+            primary="Entregadores / Motoboys (TV)"
+            secondary="Acompanhamento de entregas prontas para coleta"
+          />
+        </MenuItem>
+      </Menu>
+
+      {enterpriseId && (
+        <KitchenStationsDialog
+          open={stationsDialogOpen}
+          onClose={() => setStationsDialogOpen(false)}
+          enterpriseId={enterpriseId}
+          initialStations={enterprise?.kitchenStations}
+          onSaved={(saved) =>
+            setEnterprise((prev) => (prev ? { ...prev, kitchenStations: saved } : prev))
+          }
+        />
+      )}
     </DashboardContent>
   );
 }

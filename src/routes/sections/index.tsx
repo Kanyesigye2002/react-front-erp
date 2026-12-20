@@ -9,6 +9,7 @@ import { SplashScreen } from 'src/components/loading-screen';
 
 import { authRoutes } from './auth';
 import { dashboardRoutes } from './dashboard';
+import { posDisplayRoutes } from './pos-display';
 import { publicStoreRoutes } from './public-store';
 
 // ----------------------------------------------------------------------
@@ -27,6 +28,7 @@ export function Router() {
       element: <Navigate to={homeRedirect} replace />,
     },
     ...publicStoreRoutes,
+    ...posDisplayRoutes,
     ...authRoutes,
     ...dashboardRoutes,
     {
