@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore } = require('firebase-admin/firestore');
 
@@ -32,7 +33,12 @@ const {
   buildDeterministicFallbackReply,
 } = require('./ai-assistant');
 
-const { buildN8nTenantSnapshot, pushTenantSnapshotToN8n } = require('./n8n-sync');
+const {
+  brPhonesMatch,
+  buildN8nTenantSnapshot,
+  pushTenantSnapshotToN8n,
+  buildCustomerContextPayload,
+} = require('./n8n-sync');
 
 // ----------------------------------------------------------------------
 
@@ -1704,6 +1710,142 @@ async function handleEvolutionInboundWebhook(req, res) {
   }
 }
 
+function constantTimeSecretEqual(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || !sb) return false;
+  const ba = Buffer.from(sa, 'utf8');
+  const bb = Buffer.from(sb, 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+async function lookupCustomerContextByPhone(enterpriseId, phone) {
+  const cleanPhone = String(phone || '').trim();
+  if (!enterpriseId || !cleanPhone) {
+    return buildCustomerContextPayload({});
+  }
+
+  const [customersSnap, ordersSnap] = await Promise.all([
+    db()
+      .collection(`enterprises/${enterpriseId}/customers`)
+      .where('active', '==', true)
+      .limit(500)
+      .get(),
+    db()
+      .collection(`enterprises/${enterpriseId}/onlineOrders`)
+      .orderBy('createdAt', 'desc')
+      .limit(100)
+      .get(),
+  ]);
+
+  const matchedCustomer =
+    customersSnap.docs
+      .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+      .find((c) => brPhonesMatch(c.phone || c.whatsapp, cleanPhone)) || null;
+
+  const matchedOrders = ordersSnap.docs
+    .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+    .filter((o) => brPhonesMatch(o.customerPhoneDigits || o.customerPhone, cleanPhone));
+
+  let matchedSales = [];
+  if (matchedOrders.length === 0) {
+    try {
+      const salesSnap = await db()
+        .collection(`enterprises/${enterpriseId}/sales`)
+        .orderBy('createdAt', 'desc')
+        .limit(60)
+        .get();
+      matchedSales = salesSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((s) => brPhonesMatch(s.customerPhone, cleanPhone));
+    } catch {
+      matchedSales = [];
+    }
+  }
+
+  return buildCustomerContextPayload({
+    customer: matchedCustomer,
+    orders: matchedOrders,
+    sales: matchedSales,
+  });
+}
+
+async function loadTenantSnapshotByEnterpriseId(enterpriseId) {
+  const [entSnap, storeContext] = await Promise.all([
+    db().doc(`enterprises/${enterpriseId}`).get(),
+    loadStoreContext(enterpriseId, { bypassCache: true }),
+  ]);
+  if (!entSnap.exists) return null;
+  return buildN8nTenantSnapshot({
+    enterpriseId,
+    enterprise: entSnap.data() || {},
+    storeContext,
+    nowIso: nowIso(),
+  });
+}
+
+async function handleWhatsappN8nBridge(req, res) {
+  try {
+    if (req.method !== 'POST') {
+      res.status(405).json({ ok: false, error: 'method_not_allowed' });
+      return;
+    }
+
+    const aiPlatform = await loadAiPlatformConfig();
+    const expectedSecret = aiPlatform.n8nSyncSecret;
+    const providedSecret = String(req.headers['x-erp-sync-secret'] || '').trim();
+    if (!expectedSecret || !constantTimeSecretEqual(providedSecret, expectedSecret)) {
+      res.status(401).json({ ok: false, error: 'unauthorized' });
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const action = String(body.action || 'getTenantAndCustomer').trim();
+    const instanceName = String(body.instanceName || '').trim();
+    const phone = String(body.phone || '').trim();
+    let enterpriseId = String(body.enterpriseId || '').trim();
+
+    if (!enterpriseId && instanceName) {
+      enterpriseId = (await resolveEnterpriseIdByInstance(instanceName)) || '';
+    }
+    if (!enterpriseId) {
+      res.status(404).json({ ok: false, error: 'tenant_not_found' });
+      return;
+    }
+
+    if (action === 'getTenant') {
+      const tenant = await loadTenantSnapshotByEnterpriseId(enterpriseId);
+      if (!tenant) {
+        res.status(404).json({ ok: false, error: 'tenant_not_found' });
+        return;
+      }
+      res.status(200).json({ ok: true, tenant });
+      return;
+    }
+
+    if (action === 'lookupCustomer') {
+      const customerContext = await lookupCustomerContextByPhone(enterpriseId, phone);
+      res.status(200).json({ ok: true, enterpriseId, customerContext });
+      return;
+    }
+
+    // Default: getTenantAndCustomer (used on Redis cache miss to hydrate both in one round-trip)
+    const [tenant, customerContext] = await Promise.all([
+      loadTenantSnapshotByEnterpriseId(enterpriseId),
+      phone ? lookupCustomerContextByPhone(enterpriseId, phone) : Promise.resolve(buildCustomerContextPayload({})),
+    ]);
+    if (!tenant) {
+      res.status(404).json({ ok: false, error: 'tenant_not_found' });
+      return;
+    }
+    res.status(200).json({ ok: true, tenant, customerContext });
+  } catch (err) {
+    console.error('handleWhatsappN8nBridge error:', err);
+    res.status(500).json({ ok: false, error: String(err?.message || 'internal_error') });
+  }
+}
+
 module.exports = {
   handlers,
   DEFAULT_WHATSAPP_TEMPLATES,
@@ -1713,4 +1855,5 @@ module.exports = {
   hasActiveUltraWhatsapp,
   dispatchEnterpriseWhatsappEvent,
   handleEvolutionInboundWebhook,
+  handleWhatsappN8nBridge,
 };

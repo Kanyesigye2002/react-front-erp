@@ -1,7 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildN8nTenantSnapshot, pushTenantSnapshotToN8n } = require('./n8n-sync');
+const {
+  brPhonesMatch,
+  normalizeBrPhoneKey,
+  buildN8nTenantSnapshot,
+  pushTenantSnapshotToN8n,
+  buildCustomerContextPayload,
+} = require('./n8n-sync');
 
 test('buildN8nTenantSnapshot builds clean multi-tenant payload for Redis', () => {
   const snapshot = buildN8nTenantSnapshot({
@@ -105,4 +111,71 @@ test('pushTenantSnapshotToN8n returns non-fatal warning on HTTP error or network
   });
   assert.equal(resNet.synced, false);
   assert.ok(resNet.warning.includes('ECONNREFUSED'));
+});
+
+test('brPhonesMatch handles Brazilian 9th digit omission in WhatsApp JIDs', () => {
+  assert.equal(normalizeBrPhoneKey('554199601055'), '4199601055');
+  assert.equal(normalizeBrPhoneKey('(41) 99960-1055'), '4199601055');
+  assert.equal(normalizeBrPhoneKey('5541999601055'), '4199601055');
+  assert.equal(brPhonesMatch('554199601055', '(41) 99960-1055'), true);
+  assert.equal(brPhonesMatch('554199601055', '41999601055'), true);
+  assert.equal(brPhonesMatch('554199601055', '5511999601055'), false);
+  assert.equal(brPhonesMatch('12345', '554199601055'), false);
+});
+
+test('buildCustomerContextPayload merges customer profile and latest online order', () => {
+  const ctx = buildCustomerContextPayload({
+    customer: {
+      id: 'cust-1',
+      name: 'Francisco Freitas Jr',
+      phone: '(41) 99960-1055',
+      address: 'Rua XV de Novembro',
+      addressNumber: '123',
+      neighborhood: 'Centro',
+      city: 'Curitiba',
+      state: 'PR',
+      zipCode: '80020-310',
+    },
+    orders: [
+      {
+        id: 'ord-old',
+        code: 'PED-001',
+        status: 'delivered',
+        fulfillmentStatus: 'delivered',
+        createdAt: '2026-12-10T18:00:00.000Z',
+        total: 25,
+        deliveryType: 'delivery',
+        paymentMethod: 'pix',
+        items: [{ productName: 'Açaí 300ml', qty: 1, unitPrice: 25 }],
+      },
+      {
+        id: 'ord-new',
+        code: 'PED-009',
+        status: 'accepted',
+        fulfillmentStatus: 'delivered',
+        createdAt: '2026-12-20T20:00:00.000Z',
+        total: 48.5,
+        deliveryType: 'delivery',
+        paymentMethod: 'pix',
+        items: [{ productName: 'Açaí 700ml', qty: 2, unitPrice: 24.25 }],
+      },
+    ],
+  });
+
+  assert.equal(ctx.found, true);
+  assert.equal(ctx.source, 'customers');
+  assert.equal(ctx.customer.name, 'Francisco Freitas Jr');
+  assert.ok(ctx.customer.fullAddress.includes('Rua XV de Novembro, 123'));
+  assert.equal(ctx.lastOrder.code, 'PED-009');
+  assert.equal(ctx.lastOrder.statusLabel, 'Entregue');
+  assert.equal(ctx.lastOrder.total, 48.5);
+  assert.equal(ctx.lastOrder.items[0].name, 'Açaí 700ml');
+  assert.equal(ctx.recentOrdersCount, 2);
+});
+
+test('buildCustomerContextPayload returns found false when no match', () => {
+  const ctx = buildCustomerContextPayload({});
+  assert.equal(ctx.found, false);
+  assert.equal(ctx.customer, null);
+  assert.equal(ctx.lastOrder, null);
 });
