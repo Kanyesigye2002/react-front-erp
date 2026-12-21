@@ -69,9 +69,11 @@ import { ReceiptDialog } from '../receipt-dialog';
 
 type Props = {
   saleId: string;
+  standalone?: boolean;
+  onNewSale?: () => void;
 };
 
-export function SaleDetailsView({ saleId }: Props) {
+export function SaleDetailsView({ saleId, standalone = false, onNewSale }: Props) {
   const { t } = useTranslate('common');
   const { user } = useAuthContext();
   const popover = usePopover();
@@ -93,6 +95,27 @@ export function SaleDetailsView({ saleId }: Props) {
   const [emailMessage, setEmailMessage] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
+  const [autoNewSaleSec, setAutoNewSaleSec] = useState(30);
+
+  const anyDialogOpen = cupomDialog.value || emailDialog.value || whatsappDialog.value;
+
+  useEffect(() => {
+    if (!standalone || !onNewSale) return undefined;
+    setAutoNewSaleSec(30);
+    return undefined;
+  }, [standalone, onNewSale, saleId]);
+
+  useEffect(() => {
+    if (!standalone || !onNewSale || anyDialogOpen) return undefined;
+    if (autoNewSaleSec <= 0) {
+      onNewSale();
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setAutoNewSaleSec((prev) => prev - 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [standalone, onNewSale, anyDialogOpen, autoNewSaleSec]);
 
   const loadSale = useCallback(async () => {
     if (!enterpriseId || !saleId) {
@@ -333,11 +356,21 @@ export function SaleDetailsView({ saleId }: Props) {
     }
   };
 
+  const standaloneBoxSx = {
+    minHeight: '100dvh',
+    width: '100%',
+    bgcolor: 'background.default',
+    px: { xs: 1.5, sm: 2.5, md: 3 },
+    py: { xs: 1.5, sm: 2 },
+  };
+  const ContentWrapper = standalone ? Box : DashboardContent;
+  const wrapperProps = standalone ? { sx: standaloneBoxSx } : { maxWidth: 'xl' as const };
+
   if (!loading && !sale) {
     return (
-      <DashboardContent maxWidth="xl">
+      <ContentWrapper {...wrapperProps}>
         <EmptyContent filled title={t('pos.notFound')} sx={{ py: 10 }} />
-      </DashboardContent>
+      </ContentWrapper>
     );
   }
 
@@ -380,7 +413,7 @@ export function SaleDetailsView({ saleId }: Props) {
 
   return (
     <>
-      <DashboardContent maxWidth="xl">
+      <ContentWrapper {...wrapperProps}>
         {/* OrderDetailsToolbar Exact Pattern */}
         {sale && (
           <Stack
@@ -389,9 +422,15 @@ export function SaleDetailsView({ saleId }: Props) {
             sx={{ mb: { xs: 3, md: 5 } }}
           >
             <Stack spacing={1} direction="row" alignItems="flex-start">
-              <IconButton component={RouterLink} href={paths.dashboard.pos.sales}>
-                <Iconify icon="eva:arrow-ios-back-fill" />
-              </IconButton>
+              {standalone && onNewSale ? (
+                <IconButton onClick={onNewSale} aria-label={t('pos.newSale')}>
+                  <Iconify icon="eva:arrow-ios-back-fill" />
+                </IconButton>
+              ) : (
+                <IconButton component={RouterLink} href={paths.dashboard.pos.sales}>
+                  <Iconify icon="eva:arrow-ios-back-fill" />
+                </IconButton>
+              )}
 
               <Stack spacing={0.5}>
                 <Stack spacing={1} direction="row" alignItems="center" flexWrap="wrap">
@@ -520,15 +559,27 @@ export function SaleDetailsView({ saleId }: Props) {
                 </Button>
               </Tooltip>
 
-              <Button
-                component={RouterLink}
-                href={paths.dashboard.pos.checkout}
-                color="inherit"
-                variant="outlined"
-                startIcon={<Iconify icon="mingcute:add-line" />}
-              >
-                {t('pos.newSale')}
-              </Button>
+              {standalone && onNewSale ? (
+                <Button
+                  onClick={onNewSale}
+                  color="primary"
+                  variant="contained"
+                  startIcon={<Iconify icon="mingcute:add-line" />}
+                  sx={{ fontWeight: 800 }}
+                >
+                  {t('pos.newSale')} ({autoNewSaleSec}s)
+                </Button>
+              ) : (
+                <Button
+                  component={RouterLink}
+                  href={paths.dashboard.pos.checkout}
+                  color="inherit"
+                  variant="outlined"
+                  startIcon={<Iconify icon="mingcute:add-line" />}
+                >
+                  {t('pos.newSale')}
+                </Button>
+              )}
             </Stack>
           </Stack>
         )}
@@ -859,7 +910,7 @@ export function SaleDetailsView({ saleId }: Props) {
             </Grid>
           </Grid>
         )}
-      </DashboardContent>
+      </ContentWrapper>
 
       {/* Modal: Imprimir Cupom Fiscal / DANFE NFC-e (Térmica 58mm / 80mm / Recibo A5) */}
       {sale && (

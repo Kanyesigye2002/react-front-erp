@@ -510,6 +510,12 @@ export type PublicTableSessionOrder = {
   updatedAt: string;
 };
 
+export type PublicTablePendingAlert = {
+  id: string;
+  type: TableAttentionType;
+  createdAt: string;
+};
+
 export type PublicTableSessionStatus = {
   table: {
     id: string;
@@ -520,6 +526,7 @@ export type PublicTableSessionStatus = {
     status: string;
     acceptingOrders?: boolean;
     acceptTableOrders?: boolean;
+    pendingAlert?: PublicTablePendingAlert | null;
   };
   session: {
     id: string;

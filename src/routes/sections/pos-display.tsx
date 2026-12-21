@@ -9,20 +9,27 @@ import { AuthGuard, ClaimsGuard, PermissionGuard } from 'src/auth/guard';
 // ----------------------------------------------------------------------
 
 const PosDisplayPage = lazy(() => import('src/pages/pos/display'));
+const PosTerminalPage = lazy(() => import('src/pages/pos/terminal'));
 
-const displayContent = (
-  <ClaimsGuard>
-    <PermissionGuard permission="pos">
-      <Suspense fallback={<LoadingScreen />}>
-        <PosDisplayPage />
-      </Suspense>
-    </PermissionGuard>
-  </ClaimsGuard>
-);
+function wrapPosGuard(node: React.ReactNode) {
+  const guarded = (
+    <ClaimsGuard>
+      <PermissionGuard permission="pos">
+        <Suspense fallback={<LoadingScreen />}>{node}</Suspense>
+      </PermissionGuard>
+    </ClaimsGuard>
+  );
+
+  return CONFIG.auth.skip ? <>{guarded}</> : <AuthGuard>{guarded}</AuthGuard>;
+}
 
 export const posDisplayRoutes = [
   {
     path: 'pos/display',
-    element: CONFIG.auth.skip ? <>{displayContent}</> : <AuthGuard>{displayContent}</AuthGuard>,
+    element: wrapPosGuard(<PosDisplayPage />),
+  },
+  {
+    path: 'pos/terminal',
+    element: wrapPosGuard(<PosTerminalPage />),
   },
 ];

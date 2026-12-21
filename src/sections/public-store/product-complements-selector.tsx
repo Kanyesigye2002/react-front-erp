@@ -17,6 +17,7 @@ import { normalizeSearchText } from 'src/utils/smart-product-search';
 
 import { varAlpha } from 'src/theme/styles';
 
+import { Image } from 'src/components/image';
 import { Iconify } from 'src/components/iconify';
 
 import {
@@ -209,16 +210,14 @@ export function ProductComplementsSelector({
                       }}
                     >
                       {option.imageUrl && (
-                        <Box
-                          component="img"
+                        <Image
                           src={option.imageUrl}
                           alt={option.name}
-                          loading="lazy"
+                          effect="blur"
                           sx={{
                             width: 56,
                             height: 56,
                             borderRadius: 1.25,
-                            objectFit: 'cover',
                             flexShrink: 0,
                             bgcolor: 'background.neutral',
                             border: (theme) =>

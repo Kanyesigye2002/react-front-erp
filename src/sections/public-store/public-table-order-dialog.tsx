@@ -142,8 +142,8 @@ export function PublicTableOrderDialog({
 
         <DialogContent sx={{ flex: 1, overflowY: 'auto', py: 2.5 }}>
           <Stack spacing={2.25}>
-            <Alert severity="info" sx={{ borderRadius: 1.5 }}>
-              Seu pedido vai <strong>direto para a cozinha (Em Preparo)</strong> e a mesa continua
+            <Alert severity="info" sx={{ borderRadius: 1.5, mt: 2 }}>
+              Seu pedido vai <strong>direto para a cozinha</strong> e a mesa continua
               aberta para novos pedidos até o fechamento da conta.
             </Alert>
 
@@ -275,7 +275,7 @@ export function PublicTableOrderDialog({
             pt: 1.5,
             pb: isMobile
               ? IS_IPHONE
-                ? 'max(28px, calc(16px + env(safe-area-inset-bottom)))'
+                ? 'max(8px, calc(16px + env(safe-area-inset-bottom)))'
                 : 'calc(16px + env(safe-area-inset-bottom))'
               : 2.5,
             borderTop: (t) => `1px solid ${t.vars.palette.divider}`,
@@ -283,7 +283,7 @@ export function PublicTableOrderDialog({
             gap: 1,
           }}
         >
-          <Button variant="outlined" color="inherit" onClick={onClose} disabled={submitting} size="large">
+          <Button sx={{ px: 4 }} variant="outlined" color="inherit" onClick={onClose} disabled={submitting} size="large">
             Cancelar
           </Button>
           <LoadingButton

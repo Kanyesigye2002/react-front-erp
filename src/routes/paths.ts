@@ -26,6 +26,7 @@ export const paths = {
   page403: '/error/403',
   page404: '/error/404',
   page500: '/error/500',
+  posTerminal: '/pos/terminal',
   posDisplay: {
     root: '/pos/display',
     mode: (mode: 'kitchen' | 'pickup' | 'delivery', stationId?: string) => {

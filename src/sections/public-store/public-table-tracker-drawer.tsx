@@ -1,5 +1,6 @@
 import type {
   PublicStorefront,
+  TableAttentionResult,
   PublicTableSessionStatus,
 } from 'src/api/firestore/online-orders';
 
@@ -35,6 +36,7 @@ import { toast } from 'src/components/snackbar';
 import { Iconify } from 'src/components/iconify';
 import { Scrollbar } from 'src/components/scrollbar';
 
+import { PublicWaiterTriggerButton } from './public-waiter-action-sheet';
 import { getFulfillmentLabel, OrderProgressStepper } from './order-progress-stepper';
 
 // ----------------------------------------------------------------------
@@ -64,6 +66,8 @@ type Props = {
   customerPhone?: string;
   refreshing?: boolean;
   onRefresh: () => void;
+  onAlertCreated?: (alert: TableAttentionResult) => void;
+  onOpenWaiterSheet?: () => void;
   onClose: () => void;
 };
 
@@ -100,6 +104,8 @@ export function PublicTableTrackerDrawer({
   customerPhone,
   refreshing,
   onRefresh,
+  onAlertCreated,
+  onOpenWaiterSheet,
   onClose,
 }: Props) {
   const tableNumber = tableStatus?.table?.number || fallbackTableNumber;
@@ -208,13 +214,14 @@ export function PublicTableTrackerDrawer({
   const handleCallWaiterQuick = async () => {
     setCallingWaiter(true);
     try {
-      await requestTableAttentionCf({
+      const alert = await requestTableAttentionCf({
         slug,
         tableCode,
         attentionType: 'waiter_call',
         customerName: session?.customerName,
         customerPhone: session?.customerPhone || customerPhone,
       });
+      onAlertCreated?.(alert);
       toast.success('Garçom chamado! Ele já está indo até a sua mesa.');
     } catch (error) {
       toast.error(getFirebaseErrorMessage(error, 'Não foi possível chamar o garçom.'));
@@ -241,6 +248,7 @@ export function PublicTableTrackerDrawer({
         splitMode,
         includeServiceFee,
       });
+      onAlertCreated?.(alert);
       setConfirmedAt(alert.createdAt || new Date().toISOString());
       setConfirmedAmount(finalPayAmount);
       setStep('confirmed');
@@ -262,7 +270,7 @@ export function PublicTableTrackerDrawer({
 
   const bottomSafePb = {
     xs: IS_IPHONE
-      ? 'max(24px, calc(env(safe-area-inset-bottom) + 12px))'
+      ? 'max(8px, calc(env(safe-area-inset-bottom) + 0px))'
       : 'calc(16px + env(safe-area-inset-bottom))',
     sm: 2.5,
   };
@@ -327,17 +335,11 @@ export function PublicTableTrackerDrawer({
             </Stack>
 
             <Stack direction="row" spacing={0.75} alignItems="center">
-              <LoadingButton
-                size="small"
-                variant="outlined"
-                color="inherit"
-                loading={callingWaiter}
-                onClick={handleCallWaiterQuick}
-                startIcon={<Iconify icon="solar:bell-bing-linear" width={18} />}
-                sx={{ borderRadius: 1.5, fontWeight: 700, px: 1.5 }}
-              >
-                Garçom
-              </LoadingButton>
+              <PublicWaiterTriggerButton
+                activeAlert={tableStatus?.table?.pendingAlert ?? null}
+                disabled={callingWaiter}
+                onClick={onOpenWaiterSheet ?? handleCallWaiterQuick}
+              />
               <IconButton onClick={onRefresh} disabled={refreshing} size="small" title="Atualizar">
                 {refreshing ? (
                   <CircularProgress size={16} />
@@ -513,6 +515,7 @@ export function PublicTableTrackerDrawer({
                 bgcolor: 'background.paper',
               }}
             >
+
               <Stack
                 direction="row"
                 justifyContent="space-between"

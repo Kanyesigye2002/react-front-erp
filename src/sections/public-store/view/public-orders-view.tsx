@@ -24,10 +24,7 @@ import { fCurrency } from 'src/utils/format-number';
 import { getFirebaseErrorMessage } from 'src/utils/firebase-error';
 import { formatPhoneBr, isCompletePhoneBr } from 'src/utils/br-docs';
 
-import {
-  getPublicStorefrontCf,
-  listPublicOrdersByPhoneCf,
-} from 'src/api/firestore/online-orders';
+import { listPublicOrdersByPhoneCf } from 'src/api/firestore/online-orders';
 
 import { Label } from 'src/components/label';
 import { toast } from 'src/components/snackbar';
@@ -36,6 +33,7 @@ import { Iconify } from 'src/components/iconify';
 
 import { usePublicCart } from '../public-cart-context';
 import { OrderCardSkeleton } from '../public-store-skeletons';
+import { usePublicStorefront } from '../public-storefront-context';
 import { PublicOrdersLookupSchema } from '../public-store-validation';
 import { PublicPhoneVerifyDialog } from '../public-phone-verify-dialog';
 import { getFulfillmentLabel, OrderProgressStepper } from '../order-progress-stepper';
@@ -115,6 +113,9 @@ export function PublicOrdersView() {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
   const cart = usePublicCart();
+  const { store: cachedStore, ensureStorefront } = usePublicStorefront(slug, {
+    autoFetch: false,
+  });
 
   const initialIdentity = readSavedIdentity(slug);
 
@@ -229,7 +230,8 @@ export function PublicOrdersView() {
   const handleReorder = async (order: PublicOrderTracking) => {
     setReorderingId(order.id);
     try {
-      const store = await getPublicStorefrontCf(slug);
+      const store = cachedStore ?? (await ensureStorefront());
+      if (!store) return;
       const productMap = new Map(store.products.map((p) => [p.id, p]));
 
       const nextLines: PublicCartLine[] = [];

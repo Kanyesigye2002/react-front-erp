@@ -15,6 +15,7 @@ import { fCurrency } from 'src/utils/format-number';
 
 import { varAlpha } from 'src/theme/styles';
 
+import { Image } from 'src/components/image';
 import { Iconify } from 'src/components/iconify';
 
 import { formatComplementsSummaryText } from 'src/sections/inventory/product/complement-rules';
@@ -91,11 +92,11 @@ export function CheckoutStepBag({
                     }}
                   >
                     {line.imageUrl ? (
-                      <Box
-                        component="img"
+                      <Image
                         src={line.imageUrl}
                         alt={line.name}
-                        sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        effect="blur"
+                        sx={{ width: '100%', height: '100%' }}
                       />
                     ) : (
                       <Iconify
@@ -324,11 +325,11 @@ export function CheckoutStepBag({
                   }}
                 >
                   {product.imageUrl ? (
-                    <Box
-                      component="img"
+                    <Image
                       src={product.imageUrl}
                       alt={product.name}
-                      sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      effect="blur"
+                      sx={{ width: '100%', height: '100%' }}
                     />
                   ) : (
                     <Iconify

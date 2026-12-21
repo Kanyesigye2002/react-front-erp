@@ -4,6 +4,7 @@ import { Outlet } from 'react-router-dom';
 import { SplashScreen } from 'src/components/loading-screen';
 
 import { PublicCartProvider } from 'src/sections/public-store/public-cart-context';
+import { PublicStorefrontProvider } from 'src/sections/public-store/public-storefront-context';
 
 // ----------------------------------------------------------------------
 
@@ -16,11 +17,13 @@ export const publicStoreRoutes = [
   {
     path: 'p',
     element: (
-      <PublicCartProvider>
-        <Suspense fallback={<SplashScreen />}>
-          <Outlet />
-        </Suspense>
-      </PublicCartProvider>
+      <PublicStorefrontProvider>
+        <PublicCartProvider>
+          <Suspense fallback={<SplashScreen />}>
+            <Outlet />
+          </Suspense>
+        </PublicCartProvider>
+      </PublicStorefrontProvider>
     ),
     children: [
       { path: ':slug', element: <StorefrontPage /> },

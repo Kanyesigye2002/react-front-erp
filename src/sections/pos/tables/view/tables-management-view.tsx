@@ -1,5 +1,6 @@
 import type { Enterprise } from 'src/api/firestore/platform';
 import type { DiningTable, TableSession } from 'src/api/firestore/tables';
+import type { ComplementGroup } from 'src/sections/inventory/product/complement-rules';
 import type {
   OnlineOrder,
   OnlineOrderItem,
@@ -38,6 +39,7 @@ import { DashboardContent } from 'src/layouts/dashboard';
 import { getEnterprise } from 'src/api/firestore/platform';
 import { listCashSessions } from 'src/api/firestore/cash-sessions';
 import { subscribeOnlineOrders } from 'src/api/firestore/online-orders';
+import { listComplementGroups } from 'src/api/firestore/product-complements';
 import {
   createTable,
   updateTable,
@@ -78,6 +80,7 @@ export function TablesManagementView() {
   const [tables, setTables] = useState<DiningTable[]>([]);
   const [openSessions, setOpenSessions] = useState<TableSession[]>([]);
   const [orders, setOrders] = useState<OnlineOrder[]>([]);
+  const [complementGroups, setComplementGroups] = useState<ComplementGroup[]>([]);
   const { products, productsLoading } = useEnterpriseProductsStore(enterpriseId);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -121,6 +124,10 @@ export function TablesManagementView() {
     listCashSessions(enterpriseId)
       .then((sess) => setHasOpenCash(sess.some((s) => s.status === 'open')))
       .catch(() => {});
+
+    listComplementGroups(enterpriseId)
+      .then((groups) => setComplementGroups(groups.filter((g) => g.active)))
+      .catch(() => setComplementGroups([]));
 
     const unsubTables = subscribeTables(enterpriseId, (next) => {
       setTables(next.filter((t) => t.active));
@@ -877,6 +884,7 @@ export function TablesManagementView() {
         selectedSessionId={selectedSession?.id || null}
         sessionOrders={selectedSessionOrders}
         products={products}
+        complementGroups={complementGroups}
         productsLoading={productsLoading}
         busy={busy}
         onSelectSession={(id) => setSelectedSessionId(id)}

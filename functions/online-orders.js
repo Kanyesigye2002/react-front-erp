@@ -1590,6 +1590,16 @@ async function loadPublicTableStatus(enterpriseId, enterprise, rawTableCodeInput
 
   const tableData = matchedTableDoc.data() || {};
   const store = enterprise?.onlineStore || {};
+  const rawPendingAlert =
+    tableData.pendingAlert &&
+    typeof tableData.pendingAlert === 'object' &&
+    tableData.pendingAlert.id
+      ? {
+          id: String(tableData.pendingAlert.id),
+          type: String(tableData.pendingAlert.type || 'waiter_call'),
+          createdAt: String(tableData.pendingAlert.createdAt || ''),
+        }
+      : null;
   const tableInfo = {
     id: matchedTableDoc.id,
     number: String(tableData.number || ''),
@@ -1599,6 +1609,7 @@ async function loadPublicTableStatus(enterpriseId, enterprise, rawTableCodeInput
     status: String(tableData.status || 'available'),
     acceptingOrders: tableData.acceptingOrders !== false,
     acceptTableOrders: store.acceptTableOrders !== false,
+    pendingAlert: rawPendingAlert,
   };
 
   const callerDigits = phoneDigits(rawCustomerPhone || '');

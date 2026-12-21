@@ -29,7 +29,6 @@ import { formatCep, digitsOnly, formatPhoneBr, isCompletePhoneBr } from 'src/uti
 import { useTranslate } from 'src/locales';
 import {
   placeOnlineOrderCf,
-  getPublicStorefrontCf,
   lookupPublicCustomerByPhoneCf,
 } from 'src/api/firestore/online-orders';
 
@@ -46,6 +45,7 @@ import {
 import { usePublicCart } from '../public-cart-context';
 import { CheckoutSkeleton } from '../public-store-skeletons';
 import { CheckoutStepBag } from '../checkout/checkout-step-bag';
+import { usePublicStorefront } from '../public-storefront-context';
 import { CheckoutStepPayment } from '../checkout/checkout-step-payment';
 import { CheckoutStepSummary } from '../checkout/checkout-step-summary';
 import { PublicPhoneVerifyDialog } from '../public-phone-verify-dialog';
@@ -94,8 +94,12 @@ export function PublicCheckoutView() {
   const activeTableCode = paramTableCode || (location.state as LocationState)?.tableCode || '';
   const isTableMode = Boolean(activeTableCode);
 
-  const [store, setStore] = useState<PublicStorefront | null>(stateStore);
-  const [loading, setLoading] = useState(!stateStore);
+  const {
+    store,
+    loading,
+    error: storeError,
+    refreshStorefront,
+  } = usePublicStorefront(slug, { initialStore: stateStore });
   const [submitting, setSubmitting] = useState(false);
 
   // Stepper state
@@ -310,38 +314,32 @@ export function PublicCheckoutView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  const loadStorefront = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await getPublicStorefrontCf(slug);
-      setStore(data);
-      if (!isTableMode && data.acceptOnlinePix && data.pixKey) {
-        setPaymentChannel('online');
-        setPaymentMethod('pix');
-      } else if (data.paymentMethodsOnDelivery?.[0]) {
-        setPaymentChannel('on_delivery');
-        setPaymentMethod(data.paymentMethodsOnDelivery[0]);
-      }
-      if (!isTableMode) {
-        if (data.acceptDelivery) {
-          setDeliveryType('delivery');
-        } else if (data.acceptPickup) {
-          setDeliveryType('pickup');
-        }
-      }
-    } catch (error) {
-      toast.error(getFirebaseErrorMessage(error, t('publicStore.loadError')));
-      setStore(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [isTableMode, slug, t]);
+  const storeDefaultsAppliedRef = useRef(Boolean(stateStore));
 
   useEffect(() => {
-    if (!stateStore) {
-      loadStorefront();
+    if (!store || storeDefaultsAppliedRef.current) return;
+    storeDefaultsAppliedRef.current = true;
+    if (!isTableMode && store.acceptOnlinePix && store.pixKey) {
+      setPaymentChannel('online');
+      setPaymentMethod('pix');
+    } else if (store.paymentMethodsOnDelivery?.[0]) {
+      setPaymentChannel('on_delivery');
+      setPaymentMethod(store.paymentMethodsOnDelivery[0]);
     }
-  }, [stateStore, loadStorefront]);
+    if (!isTableMode) {
+      if (store.acceptDelivery) {
+        setDeliveryType('delivery');
+      } else if (store.acceptPickup) {
+        setDeliveryType('pickup');
+      }
+    }
+  }, [isTableMode, store]);
+
+  useEffect(() => {
+    if (storeError) {
+      toast.error(getFirebaseErrorMessage(storeError, t('publicStore.loadError')));
+    }
+  }, [storeError, t]);
 
   const selectedSavedAddress = useMemo(() => {
     if (selectedAddressId) {
@@ -745,7 +743,7 @@ export function PublicCheckoutView() {
       });
     } catch (error) {
       toast.error(getFirebaseErrorMessage(error, t('publicStore.placeError')));
-      loadStorefront();
+      refreshStorefront({ silent: true });
     } finally {
       setSubmitting(false);
     }

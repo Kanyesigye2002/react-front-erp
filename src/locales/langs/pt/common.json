@@ -573,6 +573,20 @@
     "propertiesSubheader": "Unidade, preços e atributos..."
   },
   "publicStore": {
+    "waiterSheet": {
+      "buttonIdle": "Garçom",
+      "buttonWaiterActive": "Garçom chamado",
+      "buttonBillActive": "Conta solicitada",
+      "title": "Atendimento da Mesa {{number}}",
+      "subtitle": "Como podemos ajudar sua mesa agora?",
+      "activeWaiterNotice": "O garçom já foi chamado e está a caminho da sua mesa. O botão ficará ativo até o atendimento ser concluído.",
+      "activeBillNotice": "Sua solicitação de fechamento de conta já está em aberto com a equipe.",
+      "callWaiterTitle": "Chamar garçom",
+      "callWaiterDesc": "Solicitar atendimento presencial na mesa",
+      "callWaiterActiveBadge": "Chamado ativo",
+      "closeBillTitle": "Fechar conta",
+      "closeBillDesc": "Ver resumo dos pedidos, dividir ou pagar a conta"
+    },
     "open": "Aberto",
     "closedLabel": "Fechado",
     "uncategorized": "Outros",
@@ -1044,10 +1058,10 @@
   "pos": {
     "title": "PDV",
     "openPos": "Abrir Frente de Caixa",
-    "checkoutHeading": "Frente de Caixa (PDV Offline)",
+    "checkoutHeading": "Frente de Caixa",
     "salesHeading": "Histórico de vendas",
     "detailsHeading": "Detalhes da venda / Cupom",
-    "newSale": "Nova venda (PDV)",
+    "newSale": "Nova venda",
     "viewSales": "Histórico de vendas",
     "searchPlaceholder": "Buscar ou bipar código SKU / nome do produto e pressionar Enter...",
     "addFirstMatch": "Adicionar",

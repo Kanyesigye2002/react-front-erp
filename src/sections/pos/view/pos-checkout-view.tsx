@@ -4,6 +4,10 @@ import type { Customer } from 'src/api/firestore/customers';
 import type { Enterprise } from 'src/api/firestore/platform';
 import type { CashSession } from 'src/api/firestore/cash-sessions';
 import type { SaleItem, SalePayment, DeliveryType, PaymentMethod } from 'src/api/firestore/sales';
+import type {
+  ComplementGroup,
+  SelectedProductComplement,
+} from 'src/sections/inventory/product/complement-rules';
 
 import { useMemo, useState, useEffect, useCallback } from 'react';
 
@@ -49,6 +53,7 @@ import { enqueueNfceAfterSale } from 'src/api/firestore/nfce';
 import { seedDemoErpCatalog } from 'src/api/firestore/seed-demo';
 import { listCashSessions } from 'src/api/firestore/cash-sessions';
 import { listAvailableBatchesFIFO } from 'src/api/firestore/batches';
+import { listComplementGroups } from 'src/api/firestore/product-complements';
 import { listCustomers, formatCustomerFullAddress } from 'src/api/firestore/customers';
 
 import { Label } from 'src/components/label';
@@ -68,9 +73,14 @@ import {
 import { CustomerListDialog } from 'src/sections/customer/customer-list-dialog';
 import { IncrementerButton } from 'src/sections/product/components/incrementer-button';
 import { CustomerQuickNewDialog } from 'src/sections/customer/customer-quick-new-dialog';
+import {
+  buildCartLineKey,
+  formatComplementsSummaryText,
+} from 'src/sections/inventory/product/complement-rules';
 
 import { useAuthContext } from 'src/auth/hooks';
 
+import { SaleDetailsView } from './sale-details-view';
 import { ProductListDialog } from '../product-list-dialog';
 import { usePosFocusMode } from '../pos-focus-mode-context';
 import {
@@ -79,6 +89,8 @@ import {
   generateSaleCode,
   calculatePosTotals,
 } from '../pos-calculator';
+
+import type { ProductSelectionOptions } from '../product-list-dialog';
 
 // ----------------------------------------------------------------------
 
@@ -101,18 +113,52 @@ type CartRow = {
   lineDiscount: number;
   batchId: string;
   lotCode: string;
+  lineKey?: string;
+  complements?: SelectedProductComplement[];
+  notes?: string;
 };
 
 /** Survive accidental remount when toggling POS focus (layout chrome hide). */
 let savedPosCart: CartRow[] = [];
 
-export function PosCheckoutView() {
+type PosCheckoutViewProps = {
+  standalone?: boolean;
+};
+
+export function PosCheckoutView({ standalone = false }: PosCheckoutViewProps) {
   const { t } = useTranslate('common');
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down('sm'));
   const router = useRouter();
   const { user } = useAuthContext();
-  const { focused, setFocused } = usePosFocusMode();
+  const { focused } = usePosFocusMode();
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
+  const [completedSaleId, setCompletedSaleId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onFsChange = () => setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const handleToggleBrowserFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore browser fullscreen errors
+    }
+  };
+
+  const handleOpenStandaloneTerminal = () => {
+    const opened = window.open(paths.posTerminal, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      router.push(paths.posTerminal);
+    }
+  };
 
   const customerPicker = useBoolean();
   const quickCustomerModal = useBoolean();
@@ -124,6 +170,7 @@ export function PosCheckoutView() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [complementGroups, setComplementGroups] = useState<ComplementGroup[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
@@ -150,23 +197,25 @@ export function PosCheckoutView() {
   const loadData = useCallback(async () => {
     if (!enterpriseId) return;
     try {
-      let [prods, availBatches, custs, ent, cashList] = await Promise.all([
+      let [prods, availBatches, custs, ent, cashList, compGroups] = await Promise.all([
         listProducts(enterpriseId),
         listAvailableBatchesFIFO(enterpriseId),
         listCustomers(enterpriseId),
         getEnterprise(enterpriseId),
         listCashSessions(enterpriseId),
+        listComplementGroups(enterpriseId).catch(() => [] as ComplementGroup[]),
       ]);
 
       if (prods.length === 0) {
         try {
           await seedDemoErpCatalog(enterpriseId);
-          [prods, availBatches, custs, ent, cashList] = await Promise.all([
+          [prods, availBatches, custs, ent, cashList, compGroups] = await Promise.all([
             listProducts(enterpriseId),
             listAvailableBatchesFIFO(enterpriseId),
             listCustomers(enterpriseId),
             getEnterprise(enterpriseId),
             listCashSessions(enterpriseId),
+            listComplementGroups(enterpriseId).catch(() => [] as ComplementGroup[]),
           ]);
         } catch (seedError) {
           // Operador PDV não tem write em products — seed é best-effort (admin/gestor).
@@ -176,6 +225,7 @@ export function PosCheckoutView() {
 
       setProducts(prods.filter((p) => p.active));
       setBatches(availBatches);
+      setComplementGroups(compGroups.filter((g) => g.active));
       setCustomers(custs.filter((c) => c.active));
       setEnterprise(ent);
       setOpenCashSession(cashList.find((s) => s.status === 'open') || null);
@@ -212,10 +262,26 @@ export function PosCheckoutView() {
   }, [products, searchQuery]);
 
   const handleAddProduct = useCallback(
-    (product: Product) => {
+    (product: Product, options?: ProductSelectionOptions) => {
       const fifoBatch = pickFifoBatch(batches, product.id);
       const pricing = getEffectiveProductPrice(product);
-      const unitPrice = pricing.effectivePrice;
+      const activeComplements = options?.complements?.filter((c) => c.qty > 0);
+      const trimmedNotes = options?.notes?.trim() || undefined;
+      const complementsTotal = (activeComplements ?? []).reduce(
+        (acc, c) => acc + c.unitPrice * c.qty,
+        0
+      );
+      const unitPrice = Math.round((pricing.effectivePrice + complementsTotal) * 100) / 100;
+      const addQty = Math.max(1, options?.qty ?? 1);
+      const lineKey = buildCartLineKey(product.id, activeComplements, trimmedNotes);
+      const complementsLabel = formatComplementsSummaryText(activeComplements);
+      const baseDisplayName = product.variant
+        ? `${product.name} (${product.variant})`
+        : product.name;
+      const extraDetails = [complementsLabel, trimmedNotes ? `Obs: ${trimmedNotes}` : '']
+        .filter(Boolean)
+        .join(' · ');
+      const productName = extraDetails ? `${baseDisplayName} — ${extraDetails}` : baseDisplayName;
       const unitCost = fifoBatch
         ? fifoBatch.unitCost
         : typeof product.costPrice === 'number'
@@ -224,13 +290,15 @@ export function PosCheckoutView() {
 
       setCart((prev) => {
         const existingIdx = prev.findIndex(
-          (item) => item.productId === product.id && item.batchId === (fifoBatch?.id || '')
+          (item) =>
+            (item.lineKey ?? item.productId) === lineKey &&
+            item.batchId === (fifoBatch?.id || '')
         );
         if (existingIdx >= 0) {
           const updated = [...prev];
           updated[existingIdx] = {
             ...updated[existingIdx],
-            qty: updated[existingIdx].qty + 1,
+            qty: updated[existingIdx].qty + addQty,
           };
           return updated;
         }
@@ -239,12 +307,13 @@ export function PosCheckoutView() {
           ...prev,
           {
             key: `${product.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            lineKey,
             productId: product.id,
-            productName: product.variant ? `${product.name} (${product.variant})` : product.name,
+            productName,
             productSku: product.sku,
             imageUrl: product.imageUrl,
             unit: product.unit,
-            qty: 1,
+            qty: addQty,
             unitPrice,
             basePrice: pricing.basePrice,
             discountBadge: pricing.discountBadge,
@@ -252,6 +321,8 @@ export function PosCheckoutView() {
             lineDiscount: 0,
             batchId: fifoBatch?.id || '',
             lotCode: fifoBatch?.lotCode || '',
+            complements: activeComplements,
+            notes: trimmedNotes,
           },
         ];
       });
@@ -501,7 +572,24 @@ export function PosCheckoutView() {
       await enqueueNfceAfterSale(enterpriseId, saleId, enterprise?.nfceEnabled);
 
       toast.success(t('pos.createSuccess'));
-      router.push(paths.dashboard.pos.saleDetails(saleId));
+
+      if (standalone) {
+        savedPosCart = [];
+        setCart([]);
+        setSelectedCustomer(null);
+        setSearchQuery('');
+        setDiscountInput('');
+        setDiscountAmount(0);
+        setPayments([{ method: 'pix', amount: 0 }]);
+        setDeliveryType('pickup');
+        setDeliveryAddress('');
+        setDeliveryFee(0);
+        setNotes('');
+        setCompletedSaleId(saleId);
+        loadData();
+      } else {
+        router.push(paths.dashboard.pos.saleDetails(saleId));
+      }
     } catch (error) {
       console.error(error);
       toast.error(getFirebaseErrorMessage(error, t('pos.createError')));
@@ -518,11 +606,13 @@ export function PosCheckoutView() {
     enterprise?.nfceEnabled,
     enterpriseId,
     enrichedPayments,
+    loadData,
     notes,
     openCashSession,
     passFeesToCustomer,
     router,
     selectedCustomer,
+    standalone,
     summary,
     surchargeAmount,
     t,
@@ -602,44 +692,111 @@ export function PosCheckoutView() {
     </Stack>
   );
 
+  const wrapperSx = standalone
+    ? {
+        minHeight: '100dvh',
+        width: '100%',
+        bgcolor: 'background.default',
+        px: { xs: 1.5, sm: 2.5, md: 3 },
+        py: { xs: 1.5, sm: 2 },
+      }
+    : undefined;
+
+  const ContentWrapper = standalone ? Box : DashboardContent;
+  const contentWrapperProps = standalone
+    ? { sx: wrapperSx }
+    : { maxWidth: 'xl' as const, sx: focused ? { pt: 1, pb: 2 } : undefined };
+
+  if (standalone && completedSaleId) {
+    return (
+      <SaleDetailsView
+        saleId={completedSaleId}
+        standalone
+        onNewSale={() => setCompletedSaleId(null)}
+      />
+    );
+  }
+
   return (
     <>
-      <DashboardContent
-        maxWidth="xl"
-        sx={focused ? { pt: 1, pb: 2 } : undefined}
-      >
-        <CustomBreadcrumbs
-          heading={focused ? undefined : isMobile ? 'PDV' : t('pos.checkoutHeading')}
-          links={
-            focused
-              ? []
-              : [
-                  { name: t('app.dashboard'), href: paths.dashboard.root },
-                  { name: t('nav.pos'), href: paths.dashboard.pos.root },
-                  { name: t('pos.checkoutHeading') },
-                ]
-          }
-          action={
-            <Stack direction="row" spacing={isMobile ? 1 : 1.5} alignItems="center">
-              <Tooltip title={focused ? t('pos.focusExit') : t('pos.focusEnter')}>
-                <IconButton
-                  onClick={() => setFocused(!focused)}
-                  aria-label={focused ? t('pos.focusExit') : t('pos.focusEnter')}
-                  sx={{
-                    [`& .${svgColorClasses.root}`]: {
-                      background: (theme) =>
-                        focused
-                          ? `linear-gradient(135deg, ${theme.vars.palette.error.light} 0%, ${theme.vars.palette.error.main} 100%)`
-                          : `linear-gradient(135deg, ${theme.vars.palette.grey[500]} 0%, ${theme.vars.palette.grey[600]} 100%)`,
-                    },
-                  }}
-                >
-                  <SvgColor
-                    src={`${CONFIG.site.basePath}/assets/icons/setting/${focused ? 'ic-exit-full-screen' : 'ic-full-screen'}.svg`}
-                    sx={{ width: 18, height: 18 }}
+      <ContentWrapper {...contentWrapperProps}>
+        {standalone ? (
+          <Stack
+            direction="row"
+            alignItems="center"
+            justifyContent="space-between"
+            spacing={1.5}
+            sx={{ mb: 1.5 }}
+          >
+            <Stack direction="row" alignItems="center" spacing={1}>
+              <Iconify icon="solar:shop-2-bold-duotone" width={24} sx={{ color: 'primary.main' }} />
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                {isMobile ? 'PDV' : t('pos.checkoutHeading')}
+              </Typography>
+            </Stack>
+
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Button
+                size="small"
+                variant="outlined"
+                color="inherit"
+                onClick={handleToggleBrowserFullscreen}
+                startIcon={
+                  <Iconify
+                    icon={
+                      isBrowserFullscreen
+                        ? 'solar:quit-full-screen-bold'
+                        : 'solar:full-screen-bold'
+                    }
+                    width={16}
                   />
-                </IconButton>
-              </Tooltip>
+                }
+              >
+                {isBrowserFullscreen ? 'Sair' : 'Tela cheia'}
+              </Button>
+              <Button
+                size="small"
+                variant="soft"
+                color="inherit"
+                component={RouterLink}
+                href={paths.dashboard.pos.root}
+                startIcon={<Iconify icon="eva:arrow-back-fill" width={16} />}
+              >
+                Voltar ao ERP
+              </Button>
+            </Stack>
+          </Stack>
+        ) : (
+          <CustomBreadcrumbs
+            heading={focused ? undefined : isMobile ? 'PDV' : t('pos.checkoutHeading')}
+            links={
+              focused
+                ? []
+                : [
+                    { name: t('app.dashboard'), href: paths.dashboard.root },
+                    { name: t('nav.pos'), href: paths.dashboard.pos.root },
+                    { name: t('pos.checkoutHeading') },
+                  ]
+            }
+            action={
+              <Stack direction="row" spacing={isMobile ? 1 : 1.5} alignItems="center">
+                <Tooltip title={t('pos.focusEnter')}>
+                  <IconButton
+                    onClick={handleOpenStandaloneTerminal}
+                    aria-label={t('pos.focusEnter')}
+                    sx={{
+                      [`& .${svgColorClasses.root}`]: {
+                        background: (theme) =>
+                          `linear-gradient(135deg, ${theme.vars.palette.grey[500]} 0%, ${theme.vars.palette.grey[600]} 100%)`,
+                      },
+                    }}
+                  >
+                    <SvgColor
+                      src={`${CONFIG.site.basePath}/assets/icons/setting/ic-full-screen.svg`}
+                      sx={{ width: 18, height: 18 }}
+                    />
+                  </IconButton>
+                </Tooltip>
               {!focused &&
                 (isMobile ? (
                   <>
@@ -699,6 +856,7 @@ export function PosCheckoutView() {
           }
           sx={{ mb: focused ? 1 : { xs: 3, md: 5 } }}
         />
+        )}
 
         {cashChecked && !openCashSession && (
           <Alert
@@ -1475,7 +1633,7 @@ export function PosCheckoutView() {
             </Grid>
           </Grid>
         )}
-      </DashboardContent>
+      </ContentWrapper>
 
       {/* Customer Search & Selection Modal */}
       <CustomerListDialog
@@ -1518,12 +1676,13 @@ export function PosCheckoutView() {
         onClose={productCatalogModal.onFalse}
         products={products}
         batches={batches}
+        complementGroups={complementGroups}
         cartQtyByProductId={cart.reduce<Record<string, number>>((acc, row) => {
           acc[row.productId] = (acc[row.productId] ?? 0) + row.qty;
           return acc;
         }, {})}
-        onSelectProduct={(prod) => {
-          handleAddProduct(prod);
+        onSelectProduct={(prod, options) => {
+          handleAddProduct(prod, options);
           toast.success(`${prod.name} adicionado ao carrinho`);
         }}
       />

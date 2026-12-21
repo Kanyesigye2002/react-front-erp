@@ -573,6 +573,20 @@
     "propertiesSubheader": "Unidad, precios y atributos..."
   },
   "publicStore": {
+    "waiterSheet": {
+      "buttonIdle": "Mesero",
+      "buttonWaiterActive": "Mesero llamado",
+      "buttonBillActive": "Cuenta solicitada",
+      "title": "Atención de la Mesa {{number}}",
+      "subtitle": "¿Cómo podemos ayudar a tu mesa ahora?",
+      "activeWaiterNotice": "El mesero ya fue llamado y está en camino. El botón seguirá activo hasta que el equipo cierre la atención.",
+      "activeBillNotice": "Tu solicitud de cierre de cuenta ya está abierta con el equipo.",
+      "callWaiterTitle": "Llamar mesero",
+      "callWaiterDesc": "Solicitar atención presencial en la mesa",
+      "callWaiterActiveBadge": "Llamado activo",
+      "closeBillTitle": "Cerrar cuenta",
+      "closeBillDesc": "Ver resumen de pedidos, dividir o pagar la cuenta"
+    },
     "open": "Abierto",
     "closedLabel": "Cerrado",
     "uncategorized": "Otros",
@@ -1051,7 +1065,6 @@
     "viewSales": "Historial de ventas",
     "searchPlaceholder": "Escanear o escribir SKU / nombre del producto y presionar Enter...",
     "addFirstMatch": "Agregar",
-    "catalogTitle": "Catálogo rápido (Productos Terminados)",
     "cartTitle": "Carrito de venta",
     "cartSubheader": "Selección automática del lote más antiguo con saldo (FIFO)",
     "paymentTitle": "Pago y cierre",

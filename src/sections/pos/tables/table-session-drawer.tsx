@@ -5,6 +5,10 @@ import type {
   OnlineOrderItem,
   OnlinePayOnDeliveryMethod,
 } from 'src/api/firestore/online-orders';
+import type {
+  ComplementGroup,
+  SelectedProductComplement,
+} from 'src/sections/inventory/product/complement-rules';
 
 import { useMemo, useState, useEffect } from 'react';
 
@@ -38,6 +42,13 @@ import { Iconify } from 'src/components/iconify';
 import { Scrollbar } from 'src/components/scrollbar';
 import { ProductImageBadges } from 'src/components/product-badges/product-image-badges';
 
+import {
+  buildCartLineKey,
+  formatComplementsSummaryText,
+} from 'src/sections/inventory/product/complement-rules';
+
+import { PosProductComplementsDialog } from '../pos-product-complements-dialog';
+
 // ----------------------------------------------------------------------
 
 type Props = {
@@ -47,6 +58,7 @@ type Props = {
   selectedSessionId: string | null;
   sessionOrders: OnlineOrder[];
   products: Product[];
+  complementGroups?: ComplementGroup[];
   productsLoading?: boolean;
   busy?: boolean;
   onSelectSession: (sessionId: string) => void;
@@ -65,6 +77,7 @@ export function TableSessionDrawer({
   selectedSessionId,
   sessionOrders,
   products,
+  complementGroups = [],
   productsLoading,
   busy,
   onSelectSession,
@@ -79,11 +92,12 @@ export function TableSessionDrawer({
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('__featured__');
-  const [draftItems, setDraftItems] = useState<OnlineOrderItem[]>([]);
+  const [draftItems, setDraftItems] = useState<Array<OnlineOrderItem & { draftKey: string }>>([]);
+  const [complementProduct, setComplementProduct] = useState<Product | null>(null);
   const [notes, setNotes] = useState('');
   const [showCloseBox, setShowCloseBox] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<OnlinePayOnDeliveryMethod>('pix');
-  const [includeServiceFee, setIncludeServiceFee] = useState(false);
+  const [includeServiceFee, setIncludeServiceFee] = useState(true);
 
   const [addingComanda, setAddingComanda] = useState(false);
   const [newComandaName, setNewComandaName] = useState('');
@@ -96,9 +110,10 @@ export function TableSessionDrawer({
       setIsSearching(false);
       setSelectedCategory('__featured__');
       setDraftItems([]);
+      setComplementProduct(null);
       setNotes('');
       setShowCloseBox(false);
-      setIncludeServiceFee(false);
+      setIncludeServiceFee(true);
       setAddingComanda(false);
       setNewComandaName('');
       setNewComandaPhone('');
@@ -132,6 +147,31 @@ export function TableSessionDrawer({
     [products]
   );
 
+  const groupsByProductId = useMemo(() => {
+    const map = new Map<string, ComplementGroup[]>();
+    const activeGroups = complementGroups
+      .filter((g) => g.active && g.options.some((opt) => opt.active))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+    activeGroups.forEach((group) => {
+      (group.productIds ?? []).forEach((pid) => {
+        const list = map.get(pid);
+        if (list) {
+          list.push(group);
+        } else {
+          map.set(pid, [group]);
+        }
+      });
+    });
+
+    return map;
+  }, [complementGroups]);
+
+  const selectedProductGroups = useMemo(
+    () => (complementProduct ? groupsByProductId.get(complementProduct.id) ?? [] : []),
+    [complementProduct, groupsByProductId]
+  );
+
   const categoryChips = useMemo(() => {
     const cats = Array.from(
       new Set(activeFinishedProducts.map((p) => p.category).filter(Boolean))
@@ -161,41 +201,71 @@ export function TableSessionDrawer({
     return <Drawer open={false} anchor="right" onClose={onClose} />;
   }
 
-  const handleAddProduct = (prod: Product) => {
-    const unitPrice = getEffectiveProductPrice(prod).effectivePrice;
+  const appendProductToDraft = (
+    prod: Product,
+    options?: {
+      qty?: number;
+      complements?: SelectedProductComplement[];
+      notes?: string;
+    }
+  ) => {
+    const baseUnitPrice = getEffectiveProductPrice(prod).effectivePrice;
+    const activeComplements = options?.complements?.filter((c) => c.qty > 0);
+    const trimmedNotes = options?.notes?.trim() || undefined;
+    const complementsUnitSum = (activeComplements ?? []).reduce(
+      (acc, c) => acc + c.unitPrice * c.qty,
+      0
+    );
+    const unitPrice = Math.round((baseUnitPrice + complementsUnitSum) * 100) / 100;
+    const addQty = Math.max(1, options?.qty ?? 1);
+    const draftKey = buildCartLineKey(prod.id, activeComplements, trimmedNotes);
+
     setDraftItems((prev) => {
-      const idx = prev.findIndex((i) => i.productId === prod.id);
+      const idx = prev.findIndex((i) => i.draftKey === draftKey);
       if (idx >= 0) {
         const next = [...prev];
-        const qty = next[idx].qty + 1;
+        const qty = next[idx].qty + addQty;
         next[idx] = { ...next[idx], qty, lineTotal: Math.round(qty * unitPrice * 100) / 100 };
         return next;
       }
       return [
         ...prev,
         {
+          draftKey,
           productId: prod.id,
           productName: prod.name,
           productSku: prod.sku,
           unit: prod.unit || 'un',
-          qty: 1,
+          qty: addQty,
+          baseUnitPrice,
           unitPrice,
-          lineTotal: unitPrice,
+          lineTotal: Math.round(addQty * unitPrice * 100) / 100,
+          complements: activeComplements,
+          notes: trimmedNotes,
         },
       ];
     });
   };
 
-  const handleChangeDraftQty = (productId: string, delta: number) => {
+  const handleAddProduct = (prod: Product) => {
+    const linkedGroups = groupsByProductId.get(prod.id) ?? [];
+    if (linkedGroups.length > 0) {
+      setComplementProduct(prod);
+      return;
+    }
+    appendProductToDraft(prod);
+  };
+
+  const handleChangeDraftQty = (draftKey: string, delta: number) => {
     setDraftItems((prev) =>
       prev
         .map((i) => {
-          if (i.productId !== productId) return i;
+          if (i.draftKey !== draftKey) return i;
           const nextQty = i.qty + delta;
           if (nextQty <= 0) return null;
           return { ...i, qty: nextQty, lineTotal: Math.round(nextQty * i.unitPrice * 100) / 100 };
         })
-        .filter((i): i is OnlineOrderItem => i !== null)
+        .filter((i): i is OnlineOrderItem & { draftKey: string } => i !== null)
     );
   };
 
@@ -211,7 +281,8 @@ export function TableSessionDrawer({
 
   const handleSendOrder = async () => {
     if (!draftItems.length) return;
-    await onSubmitOrder(draftItems, notes);
+    const cleanItems: OnlineOrderItem[] = draftItems.map(({ draftKey: _draftKey, ...rest }) => rest);
+    await onSubmitOrder(cleanItems, notes);
     setDraftItems([]);
     setNotes('');
   };
@@ -225,12 +296,13 @@ export function TableSessionDrawer({
   };
 
   return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      anchor="right"
-      PaperProps={{ sx: { width: { xs: '100%', sm: 490 } } }}
-    >
+    <>
+      <Drawer
+        open={open}
+        onClose={onClose}
+        anchor="right"
+        PaperProps={{ sx: { width: { xs: '100%', sm: 490 } } }}
+      >
       {/* Header */}
       <Stack
         direction="row"
@@ -277,8 +349,13 @@ export function TableSessionDrawer({
         <Stack spacing={2.5} sx={{ p: 2.5 }}>
           {/* 0. Seletor de Comandas Individuais na Mesa (ex.: João, Maria, etc.) */}
           <Stack spacing={1.25}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between">
-              <Typography variant="overline" color="text.secondary">
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              alignItems={{ xs: 'stretch', sm: 'center' }}
+              justifyContent="space-between"
+              spacing={1}
+            >
+              <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
                 Comandas individuais da Mesa {table.number}
               </Typography>
               <Button
@@ -287,6 +364,12 @@ export function TableSessionDrawer({
                 color="primary"
                 onClick={() => setAddingComanda((v) => !v)}
                 startIcon={<Iconify icon="mingcute:add-line" width={16} />}
+                sx={{
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                  width: { xs: 1, sm: 'auto' },
+                  minHeight: { xs: 36, sm: 30 },
+                }}
               >
                 Nova Comanda
               </Button>
@@ -612,6 +695,7 @@ export function TableSessionDrawer({
                 filteredProducts.map((prod) => {
                   const pricing = getEffectiveProductPrice(prod);
                   const nameParts = getHighlightParts(prod.name, debouncedSearch);
+                  const hasComplements = (groupsByProductId.get(prod.id)?.length ?? 0) > 0;
                   return (
                     <Stack
                       key={prod.id}
@@ -668,8 +752,14 @@ export function TableSessionDrawer({
                               color="primary.main"
                               sx={{ fontWeight: 700 }}
                             >
+                              {hasComplements ? 'A partir de ' : ''}
                               {fCurrency(pricing.effectivePrice)}
                             </Typography>
+                            {hasComplements && (
+                              <Label color="info" variant="soft" sx={{ fontSize: 10, height: 18 }}>
+                                + Opções
+                              </Label>
+                            )}
                             {prod.category && (
                               <Typography variant="caption" color="text.disabled" noWrap>
                                 · {prod.category}
@@ -700,41 +790,54 @@ export function TableSessionDrawer({
             <Stack spacing={1.25}>
               <Divider sx={{ borderStyle: 'dashed' }} />
               <Typography variant="subtitle2">Itens do novo pedido</Typography>
-              {draftItems.map((item) => (
-                <Stack
-                  key={item.productId}
-                  direction="row"
-                  alignItems="center"
-                  justifyContent="space-between"
-                  sx={{ p: 1, borderRadius: 1, bgcolor: 'background.neutral' }}
-                >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
-                      {item.productName}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {fCurrency(item.lineTotal)}
-                    </Typography>
-                  </Box>
-                  <Stack direction="row" spacing={0.5} alignItems="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleChangeDraftQty(item.productId, -1)}
-                    >
-                      <Iconify icon="eva:minus-fill" width={16} />
-                    </IconButton>
-                    <Typography variant="subtitle2" sx={{ px: 0.5 }}>
-                      {item.qty}
-                    </Typography>
-                    <IconButton
-                      size="small"
-                      onClick={() => handleChangeDraftQty(item.productId, 1)}
-                    >
-                      <Iconify icon="eva:plus-fill" width={16} />
-                    </IconButton>
+              {draftItems.map((item) => {
+                const complementsText = formatComplementsSummaryText(item.complements);
+                return (
+                  <Stack
+                    key={item.draftKey}
+                    direction="row"
+                    alignItems="center"
+                    justifyContent="space-between"
+                    sx={{ p: 1, borderRadius: 1, bgcolor: 'background.neutral' }}
+                  >
+                    <Box sx={{ minWidth: 0, pr: 1 }}>
+                      <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+                        {item.productName}
+                      </Typography>
+                      {complementsText && (
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {complementsText}
+                        </Typography>
+                      )}
+                      {item.notes && (
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          Obs: {item.notes}
+                        </Typography>
+                      )}
+                      <Typography variant="caption" color="text.secondary">
+                        {fCurrency(item.lineTotal)}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={0.5} alignItems="center">
+                      <IconButton
+                        size="small"
+                        onClick={() => handleChangeDraftQty(item.draftKey, -1)}
+                      >
+                        <Iconify icon="eva:minus-fill" width={16} />
+                      </IconButton>
+                      <Typography variant="subtitle2" sx={{ px: 0.5 }}>
+                        {item.qty}
+                      </Typography>
+                      <IconButton
+                        size="small"
+                        onClick={() => handleChangeDraftQty(item.draftKey, 1)}
+                      >
+                        <Iconify icon="eva:plus-fill" width={16} />
+                      </IconButton>
+                    </Stack>
                   </Stack>
-                </Stack>
-              ))}
+                );
+              })}
 
               <TextField
                 fullWidth
@@ -769,5 +872,16 @@ export function TableSessionDrawer({
         </>
       )}
     </Drawer>
+
+      <PosProductComplementsDialog
+        open={Boolean(complementProduct)}
+        product={complementProduct}
+        groups={selectedProductGroups}
+        onClose={() => setComplementProduct(null)}
+        onConfirm={({ product, qty, complements, notes: itemNotes }) => {
+          appendProductToDraft(product, { qty, complements, notes: itemNotes });
+        }}
+      />
+    </>
   );
 }

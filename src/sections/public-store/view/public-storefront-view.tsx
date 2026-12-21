@@ -1,6 +1,6 @@
 import type { SelectedProductComplement } from 'src/sections/inventory/product/complement-rules';
 import type {
-  PublicStorefront,
+  TableAttentionResult,
   PublicStorefrontProduct,
   PublicTableSessionStatus,
   PublicStorefrontComplementGroup,
@@ -28,7 +28,6 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import ButtonBase from '@mui/material/ButtonBase';
-import LoadingButton from '@mui/lab/LoadingButton';
 import DialogTitle from '@mui/material/DialogTitle';
 import { alpha, useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -50,11 +49,11 @@ import { varAlpha } from 'src/theme/styles';
 import { AvatarShape } from 'src/assets/illustrations';
 import {
   placeOnlineOrderCf,
-  getPublicStorefrontCf,
   requestTableAttentionCf,
   getPublicTableSessionStatusCf,
 } from 'src/api/firestore/online-orders';
 
+import { Image } from 'src/components/image';
 import { toast } from 'src/components/snackbar';
 import { Iconify } from 'src/components/iconify';
 import { Lightbox, useLightBox } from 'src/components/lightbox';
@@ -72,11 +71,16 @@ import {
 import { usePublicCart } from '../public-cart-context';
 import { StorefrontSkeleton } from '../public-store-skeletons';
 import { PublicStoreSearchBar } from '../public-store-search-bar';
+import { usePublicStorefront } from '../public-storefront-context';
 import { PublicTableOrderDialog } from '../public-table-order-dialog';
 import { PublicTableTrackerDrawer } from '../public-table-tracker-drawer';
 import { ProductComplementsSelector } from '../product-complements-selector';
 import { PublicCustomerAccountDrawer } from '../public-customer-account-drawer';
 import { PublicStoreSeoHead, buildStoreSharePayload } from '../public-store-seo-head';
+import {
+  PublicWaiterActionSheet,
+  PublicWaiterTriggerButton,
+} from '../public-waiter-action-sheet';
 import {
   getVerifiedPublicCustomer,
   type VerifiedPublicCustomer,
@@ -97,8 +101,7 @@ export function PublicStorefrontView() {
   const { t } = useTranslate('common');
   const cart = usePublicCart();
 
-  const [store, setStore] = useState<PublicStorefront | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { store, loading, error: storeError } = usePublicStorefront(slug);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
 
@@ -122,6 +125,7 @@ export function PublicStorefrontView() {
   const [tableRefreshing, setTableRefreshing] = useState(false);
   const [tableOrderDialogOpen, setTableOrderDialogOpen] = useState(false);
   const [tableTrackerOpen, setTableTrackerOpen] = useState(false);
+  const [waiterSheetOpen, setWaiterSheetOpen] = useState(false);
   const [callingWaiterBanner, setCallingWaiterBanner] = useState(false);
   const [tableSubmitting, setTableSubmitting] = useState(false);
 
@@ -153,7 +157,18 @@ export function PublicStorefrontView() {
           tableCode,
           phoneToUse || undefined
         );
-        setTableStatus(res);
+        setTableStatus((prev) => {
+          if (res.table.pendingAlert !== undefined) {
+            return res;
+          }
+          return {
+            ...res,
+            table: {
+              ...res.table,
+              pendingAlert: prev?.table?.pendingAlert ?? null,
+            },
+          };
+        });
       } catch {
         // table may not exist yet or function not deployed
       } finally {
@@ -162,6 +177,68 @@ export function PublicStorefrontView() {
     },
     [slug, tableCode, savedTableRequester.phone]
   );
+
+  const applyOptimisticTableAlert = useCallback(
+    (alert: TableAttentionResult) => {
+      const pendingAlert = {
+        id: alert.id,
+        type: alert.type,
+        createdAt: alert.createdAt || new Date().toISOString(),
+      };
+      setTableStatus((prev) => {
+        if (!prev) {
+          return {
+            table: {
+              id: alert.tableId,
+              number: alert.tableNumber || tableDisplayNumber,
+              area: alert.tableArea || undefined,
+              qrCodeSlug: tableCode,
+              status: 'occupied',
+              pendingAlert,
+            },
+            session: null,
+            orders: [],
+          };
+        }
+        return {
+          ...prev,
+          table: {
+            ...prev.table,
+            pendingAlert,
+          },
+        };
+      });
+    },
+    [tableCode, tableDisplayNumber]
+  );
+
+  const handleCallWaiterFromSheet = useCallback(async () => {
+    if (!slug || !tableCode) return;
+    setCallingWaiterBanner(true);
+    try {
+      const alert = await requestTableAttentionCf({
+        slug,
+        tableCode,
+        attentionType: 'waiter_call',
+        customerName: tableStatus?.session?.customerName,
+        customerPhone: tableStatus?.session?.customerPhone || savedTableRequester.phone,
+      });
+      applyOptimisticTableAlert(alert);
+      setWaiterSheetOpen(false);
+      toast.success('Garçom chamado! Ele já está indo até a sua mesa.');
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error, 'Não foi possível chamar o garçom.'));
+    } finally {
+      setCallingWaiterBanner(false);
+    }
+  }, [
+    applyOptimisticTableAlert,
+    savedTableRequester.phone,
+    slug,
+    tableCode,
+    tableStatus?.session?.customerName,
+    tableStatus?.session?.customerPhone,
+  ]);
 
   useEffect(() => {
     if (!isTableMode) return undefined;
@@ -202,23 +279,12 @@ export function PublicStorefrontView() {
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const isClickingRef = useRef(false);
 
-  // Carrega dados da loja pública
-  const loadStorefront = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await getPublicStorefrontCf(slug);
-      setStore(data);
-    } catch (error) {
-      toast.error(getFirebaseErrorMessage(error, t('publicStore.loadError')));
-      setStore(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [slug, t]);
-
+  // Exibe erro caso a carga inicial do catálogo falhe
   useEffect(() => {
-    loadStorefront();
-  }, [loadStorefront]);
+    if (storeError) {
+      toast.error(getFirebaseErrorMessage(storeError, t('publicStore.loadError')));
+    }
+  }, [storeError, t]);
 
   // Lista de categorias distintas disponíveis (com "Mais Pedidos" primeiro quando houver destaques)
   const hasFeaturedProducts = useMemo(
@@ -632,7 +698,7 @@ export function PublicStorefrontView() {
       cart.clear();
       setTableOrderDialogOpen(false);
       toast.success(
-        `Pedido ${result.code} enviado para a cozinha (Em Preparo)! Sua comanda individual segue aberta.`
+        `Pedido ${result.code} enviado para a cozinha! Sua comanda individual segue aberta.`
       );
       await loadTableStatus(true, data.phone);
       setTableTrackerOpen(true);
@@ -914,15 +980,17 @@ export function PublicStorefrontView() {
 
             {store.bannerUrl ? (
               store.bannerFit === 'contain' ? (
-                <Box
-                  component="img"
+                <Image
                   src={store.bannerUrl}
                   alt={store.storeName}
+                  effect="blur"
                   sx={{
                     width: 1,
-                    height: 'auto',
                     display: 'block',
-                    objectFit: 'contain',
+                    '& img': {
+                      height: 'auto',
+                      objectFit: 'contain',
+                    },
                   }}
                 />
               ) : (
@@ -938,18 +1006,20 @@ export function PublicStorefrontView() {
                     overflow: 'hidden',
                   }}
                 >
-                  <Box
-                    component="img"
+                  <Image
                     src={store.bannerUrl}
                     alt={store.storeName}
+                    effect="blur"
                     sx={{
                       inset: 0,
                       position: 'absolute',
                       width: 1,
                       height: 1,
                       display: 'block',
-                      objectFit: 'cover',
-                      objectPosition: `${store.bannerPositionX ?? 50}% ${store.bannerPositionY ?? 50}%`,
+                      '& img': {
+                        objectFit: 'cover',
+                        objectPosition: `${store.bannerPositionX ?? 50}% ${store.bannerPositionY ?? 50}%`,
+                      },
                     }}
                   />
                   <Box
@@ -1070,46 +1140,18 @@ export function PublicStorefrontView() {
                             ? 'Esta mesa está temporariamente pausada para novos pedidos. Procure o garçom se precisar de ajuda.'
                             : tableStatus?.session?.customerName
                               ? `Solicitante: ${tableStatus.session.customerName} · Parcial: ${fCurrency(tableStatus.session.total)}`
-                              : 'Seus pedidos vão direto para a cozinha (Em Preparo) e a mesa permanece aberta.'}
+                              : 'Seus pedidos vão direto para a cozinha e a mesa permanece aberta.'}
                       </Typography>
                     </Box>
                   </Stack>
 
                   <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
-                    <LoadingButton
-                      size="small"
-                      variant="outlined"
-                      color="inherit"
-                      loading={callingWaiterBanner}
-                      onClick={async () => {
-                        if (!slug || !tableCode) return;
-                        setCallingWaiterBanner(true);
-                        try {
-                          await requestTableAttentionCf({
-                            slug,
-                            tableCode,
-                            attentionType: 'waiter_call',
-                            customerName: tableStatus?.session?.customerName,
-                            customerPhone:
-                              tableStatus?.session?.customerPhone || savedTableRequester.phone,
-                          });
-                          toast.success('Garçom chamado! Ele já está indo até a sua mesa.');
-                        } catch (error) {
-                          toast.error(
-                            getFirebaseErrorMessage(error, 'Não foi possível chamar o garçom.')
-                          );
-                        } finally {
-                          setCallingWaiterBanner(false);
-                        }
-                      }}
-                      startIcon={<Iconify icon="solar:bell-bing-linear" width={16} />}
-                      sx={{ fontWeight: 700 }}
-                    >
-                      Garçom
-                    </LoadingButton>
+                    <PublicWaiterTriggerButton
+                      activeAlert={tableStatus?.table?.pendingAlert ?? null}
+                      onClick={() => setWaiterSheetOpen(true)}
+                    />
 
                     <Button
-                      size="small"
                       variant="contained"
                       color={isTableClosed ? 'error' : isTablePaused ? 'warning' : 'primary'}
                       onClick={() => {
@@ -1454,18 +1496,17 @@ export function PublicStorefrontView() {
                           >
                             {product.imageUrl ? (
                               <>
-                                <Box
-                                  component="img"
+                                <Image
                                   src={product.imageUrl}
                                   alt={product.name}
-                                  loading="lazy"
-                                  decoding="async"
+                                  effect="blur"
                                   sx={{
                                     width: '100%',
                                     height: '100%',
-                                    objectFit: 'cover',
-                                    transition: 'transform 0.2s',
-                                    '&:hover': { transform: 'scale(1.04)' },
+                                    '& img': {
+                                      transition: 'transform 0.2s',
+                                      '&:hover': { transform: 'scale(1.04)' },
+                                    },
                                   }}
                                 />
                                 <Box
@@ -1684,7 +1725,7 @@ export function PublicStorefrontView() {
           pb: {
             xs:
               typeof navigator !== 'undefined' && /iPhone/i.test(navigator.userAgent || '')
-                ? 'max(8px, calc(env(safe-area-inset-bottom) + 6px))'
+                ? 'max(4px, calc(env(safe-area-inset-bottom) + 0px))'
                 : 'env(safe-area-inset-bottom)',
             md: 0,
           },
@@ -1862,9 +1903,28 @@ export function PublicStorefrontView() {
           customerPhone={savedTableRequester.phone}
           refreshing={tableRefreshing}
           onRefresh={() => loadTableStatus(false)}
+          onAlertCreated={applyOptimisticTableAlert}
+          onOpenWaiterSheet={() => setWaiterSheetOpen(true)}
           onClose={() => {
             setTableTrackerOpen(false);
             setBottomNav('home');
+          }}
+        />
+      )}
+
+      {/* BottomSheet de Atendimento do Garçom (Chamar garçom / Fechar conta) */}
+      {isTableMode && slug && tableCode && (
+        <PublicWaiterActionSheet
+          open={waiterSheetOpen}
+          onClose={() => setWaiterSheetOpen(false)}
+          tableNumber={tableStatus?.table?.number || tableDisplayNumber}
+          activeAlert={tableStatus?.table?.pendingAlert ?? null}
+          hasOrders={(tableStatus?.orders?.length ?? 0) > 0}
+          callingWaiter={callingWaiterBanner}
+          onCallWaiter={handleCallWaiterFromSheet}
+          onRequestCloseBill={() => {
+            loadTableStatus(false);
+            setTableTrackerOpen(true);
           }}
         />
       )}
@@ -1934,14 +1994,13 @@ export function PublicStorefrontView() {
                 cursor: 'zoom-in',
               }}
             >
-              <Box
-                component="img"
+              <Image
                 src={selectedProduct.imageUrl}
                 alt={selectedProduct.name}
+                effect="blur"
                 sx={{
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
                 }}
               />
               <Box

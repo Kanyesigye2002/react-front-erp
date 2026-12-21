@@ -573,6 +573,20 @@
     "propertiesSubheader": "Unit, prices and attributes..."
   },
   "publicStore": {
+    "waiterSheet": {
+      "buttonIdle": "Waiter",
+      "buttonWaiterActive": "Waiter called",
+      "buttonBillActive": "Bill requested",
+      "title": "Table {{number}} Service",
+      "subtitle": "How can we help your table right now?",
+      "activeWaiterNotice": "A waiter has already been called and is on the way. This button stays active until the staff completes your request.",
+      "activeBillNotice": "Your bill closing request is currently open with the team.",
+      "callWaiterTitle": "Call waiter",
+      "callWaiterDesc": "Request in-person assistance at your table",
+      "callWaiterActiveBadge": "Active call",
+      "closeBillTitle": "Close bill",
+      "closeBillDesc": "View order summary, split, or pay the bill"
+    },
     "open": "Open",
     "closedLabel": "Closed",
     "uncategorized": "Other",
@@ -1051,7 +1065,6 @@
     "viewSales": "Sales history",
     "searchPlaceholder": "Scan or type SKU / product name and press Enter...",
     "addFirstMatch": "Add",
-    "catalogTitle": "Quick catalog (Finished Products)",
     "cartTitle": "Shopping cart",
     "cartSubheader": "Automatic FIFO selection of oldest available batch",
     "paymentTitle": "Payment & checkout",
