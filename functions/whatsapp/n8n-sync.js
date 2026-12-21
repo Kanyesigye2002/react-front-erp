@@ -65,11 +65,223 @@ function formatAddressFromParts(parts = {}) {
 function mapOrderItems(items) {
   if (!Array.isArray(items)) return [];
   return items.slice(0, 15).map((item) => ({
+    ...(item?.productId ? { productId: String(item.productId) } : {}),
     name: String(item?.productName || item?.name || 'Item').trim(),
     qty: Number(item?.qty || item?.quantity || 1),
     unitPrice: Number(item?.unitPrice || item?.price || 0),
     ...(item?.notes ? { notes: String(item.notes).trim().slice(0, 80) } : {}),
   }));
+}
+
+function roundMoney(n) {
+  return Math.round(Number(n || 0) * 100) / 100;
+}
+
+function computeEffectiveProductPrice(product) {
+  const basePrice = Math.max(0, roundMoney(Number(product?.salePrice || 0)));
+  const rawDiscount = Math.max(0, Number(product?.discountValue || 0));
+  if (product?.promoActive !== true || rawDiscount <= 0 || basePrice <= 0) {
+    return { basePrice, effectivePrice: basePrice };
+  }
+  const type = product?.discountType === 'fixed' ? 'fixed' : 'percent';
+  const discountAmount =
+    type === 'percent'
+      ? roundMoney((basePrice * Math.min(100, rawDiscount)) / 100)
+      : roundMoney(Math.min(basePrice, rawDiscount));
+  return {
+    basePrice,
+    effectivePrice: Math.max(0, roundMoney(basePrice - discountAmount)),
+  };
+}
+
+function normalizeMatchText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function generateWhatsappOrderCode(now = new Date()) {
+  const ymd = now.toISOString().slice(0, 10).replace(/-/g, '');
+  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X');
+  return `OL-${ymd}-${suffix}`;
+}
+
+function buildWhatsappOrderDocument({
+  enterprise = {},
+  products = [],
+  input = {},
+  code = generateWhatsappOrderCode(),
+  timestamp = new Date().toISOString(),
+}) {
+  const onlineStore = enterprise.onlineStore || {};
+  const rawDeliveryType = String(input.deliveryType || '').trim().toLowerCase();
+  const deliveryType = rawDeliveryType === 'pickup' ? 'pickup' : 'delivery';
+
+  if (deliveryType === 'delivery' && onlineStore.acceptDelivery === false) {
+    return { ok: false, errorCode: 'delivery_disabled', message: 'A loja não está aceitando entregas no momento.' };
+  }
+  if (deliveryType === 'pickup' && onlineStore.acceptPickup === false) {
+    return { ok: false, errorCode: 'pickup_disabled', message: 'A loja não está aceitando retirada no balcão no momento.' };
+  }
+
+  const rawPayment = String(input.paymentMethod || '').trim().toLowerCase();
+  const paymentAlias = {
+    dinheiro: 'cash',
+    cash: 'cash',
+    pix: 'pix',
+    credito: 'credit_card',
+    crédito: 'credit_card',
+    cartao_credito: 'credit_card',
+    credit_card: 'credit_card',
+    debito: 'debit_card',
+    débito: 'debit_card',
+    cartao_debito: 'debit_card',
+    debit_card: 'debit_card',
+  };
+  const paymentMethod = paymentAlias[rawPayment] || '';
+  if (!['cash', 'pix', 'debit_card', 'credit_card'].includes(paymentMethod)) {
+    return {
+      ok: false,
+      errorCode: 'invalid_payment',
+      message: 'Forma de pagamento inválida. Escolha PIX, Dinheiro, Cartão de Crédito ou Débito.',
+    };
+  }
+
+  const customerName = String(input.customerName || '').trim() || 'Cliente WhatsApp';
+  const customerPhone = String(input.customerPhone || '').trim();
+  const customerPhoneDigits = phoneDigitsOnly(customerPhone);
+  if (customerPhoneDigits.length < 10) {
+    return { ok: false, errorCode: 'invalid_phone', message: 'Telefone do cliente inválido.' };
+  }
+
+  const customerAddress = String(input.customerAddress || '').trim();
+  if (deliveryType === 'delivery' && customerAddress.length < 5) {
+    return {
+      ok: false,
+      errorCode: 'address_required',
+      message: 'Informe o endereço completo para entrega.',
+    };
+  }
+
+  const rawItems = Array.isArray(input.items) ? input.items : [];
+  if (rawItems.length === 0) {
+    return { ok: false, errorCode: 'empty_items', message: 'Nenhum item válido informado no pedido.' };
+  }
+
+  const activeProducts = products.filter(
+    (p) =>
+      p &&
+      p.active !== false &&
+      p.availableOnline !== false &&
+      p.type !== 'raw' &&
+      Number(p.salePrice || 0) > 0
+  );
+  const byId = new Map(activeProducts.map((p) => [String(p.id || ''), p]));
+  const byNormName = new Map(activeProducts.map((p) => [normalizeMatchText(p.name), p]));
+
+  const validatedItems = [];
+  for (const line of rawItems) {
+    const qty = Math.floor(Number(line?.qty || line?.quantity || 0));
+    if (!(qty > 0) || qty > 50) {
+      return { ok: false, errorCode: 'invalid_qty', message: 'Quantidade inválida em um dos itens.' };
+    }
+    const reqId = String(line?.productId || '').trim();
+    const reqName = String(line?.productName || line?.name || '').trim();
+    let product = reqId ? byId.get(reqId) : null;
+    if (!product && reqName) {
+      const normReq = normalizeMatchText(reqName);
+      product =
+        byNormName.get(normReq) ||
+        activeProducts.find((p) => {
+          const normProd = normalizeMatchText(p.name);
+          return normProd.includes(normReq) || normReq.includes(normProd);
+        }) ||
+        null;
+    }
+    if (!product) {
+      return {
+        ok: false,
+        errorCode: 'product_unavailable',
+        message: `Produto indisponível no cardápio: ${reqName || reqId || 'item'}.`,
+      };
+    }
+
+    const { effectivePrice: unitPrice } = computeEffectiveProductPrice(product);
+    if (!(unitPrice > 0)) {
+      return {
+        ok: false,
+        errorCode: 'product_unavailable',
+        message: `Produto sem preço ativo: ${product.name}.`,
+      };
+    }
+
+    const itemObj = {
+      productId: String(product.id),
+      productName: String(product.name || ''),
+      productSku: String(product.sku || ''),
+      unit: String(product.unit || 'un'),
+      qty,
+      baseUnitPrice: unitPrice,
+      unitPrice,
+      lineTotal: roundMoney(unitPrice * qty),
+    };
+    const notes = line?.notes != null ? String(line.notes).trim().slice(0, 160) : '';
+    if (notes) itemObj.notes = notes;
+    validatedItems.push(itemObj);
+  }
+
+  const deliveryFee =
+    deliveryType === 'delivery'
+      ? Math.max(0, roundMoney(Number(onlineStore.defaultDeliveryFee ?? enterprise.defaultDeliveryFee ?? 0)))
+      : 0;
+  const subtotal = roundMoney(validatedItems.reduce((sum, it) => sum + it.lineTotal, 0));
+  const total = roundMoney(subtotal + deliveryFee);
+
+  const paymentChannel = paymentMethod === 'pix' ? 'online' : 'on_delivery';
+  const paymentStatus = paymentChannel === 'online' ? 'awaiting_confirmation' : 'pay_on_delivery';
+
+  const notes = input.notes != null ? String(input.notes).trim().slice(0, 300) : '';
+  const docData = {
+    code,
+    status: 'pending',
+    fulfillmentStatus: 'pending',
+    customerName,
+    customerPhone,
+    customerPhoneDigits,
+    ...(deliveryType === 'delivery' ? { customerAddress } : {}),
+    deliveryType,
+    deliveryFee,
+    paymentMethod,
+    paymentChannel,
+    paymentStatus,
+    orderSource: 'whatsapp',
+    requestedByType: 'customer',
+    items: validatedItems,
+    subtotal,
+    total,
+    ...(notes ? { notes } : {}),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+
+  return {
+    ok: true,
+    docData,
+    summary: {
+      code,
+      subtotal,
+      deliveryFee,
+      total,
+      deliveryType,
+      paymentMethod,
+      customerAddress: deliveryType === 'delivery' ? customerAddress : '',
+      items: validatedItems,
+    },
+  };
 }
 
 function buildCustomerContextPayload({ customer = null, orders = [], sales = [] } = {}) {
@@ -251,4 +463,7 @@ module.exports = {
   buildN8nTenantSnapshot,
   pushTenantSnapshotToN8n,
   buildCustomerContextPayload,
+  generateWhatsappOrderCode,
+  buildWhatsappOrderDocument,
+  computeEffectiveProductPrice,
 };

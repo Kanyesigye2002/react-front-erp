@@ -7,6 +7,7 @@ const {
   buildN8nTenantSnapshot,
   pushTenantSnapshotToN8n,
   buildCustomerContextPayload,
+  buildWhatsappOrderDocument,
 } = require('./n8n-sync');
 
 test('buildN8nTenantSnapshot builds clean multi-tenant payload for Redis', () => {
@@ -178,4 +179,82 @@ test('buildCustomerContextPayload returns found false when no match', () => {
   assert.equal(ctx.found, false);
   assert.equal(ctx.customer, null);
   assert.equal(ctx.lastOrder, null);
+});
+
+test('buildWhatsappOrderDocument computes real server prices, promo and delivery fee', () => {
+  const res = buildWhatsappOrderDocument({
+    enterprise: {
+      tradeName: 'DS3I Desenvolvimento',
+      onlineStore: { acceptDelivery: true, acceptPickup: true, defaultDeliveryFee: 8 },
+    },
+    products: [
+      {
+        id: 'prod-burger',
+        name: 'Smash Burger Artesanal Duplo Bacon',
+        sku: 'SMASH-01',
+        unit: 'un',
+        salePrice: 34,
+        promoActive: true,
+        discountType: 'percent',
+        discountValue: 10,
+        active: true,
+        availableOnline: true,
+      },
+    ],
+    input: {
+      customerName: 'Francisco Freitas Jr',
+      customerPhone: '554199601055',
+      customerAddress: 'Rua Eurides Maciel de Almeida, 296 - Uberaba, Curitiba - PR',
+      deliveryType: 'delivery',
+      paymentMethod: 'pix',
+      items: [{ productId: 'prod-burger', qty: 2, notes: 'Sem cebola' }],
+    },
+    code: 'OL-20261221-TEST',
+    timestamp: '2026-12-21T22:40:00.000Z',
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.docData.code, 'OL-20261221-TEST');
+  assert.equal(res.docData.orderSource, 'whatsapp');
+  assert.equal(res.docData.status, 'pending');
+  assert.equal(res.docData.fulfillmentStatus, 'pending');
+  assert.equal(res.docData.items[0].unitPrice, 30.6);
+  assert.equal(res.docData.items[0].lineTotal, 61.2);
+  assert.equal(res.docData.subtotal, 61.2);
+  assert.equal(res.docData.deliveryFee, 8);
+  assert.equal(res.docData.total, 69.2);
+  assert.equal(res.docData.paymentChannel, 'online');
+  assert.equal(res.docData.paymentStatus, 'awaiting_confirmation');
+});
+
+test('buildWhatsappOrderDocument rejects delivery without address and unavailable products', () => {
+  const noAddr = buildWhatsappOrderDocument({
+    enterprise: { onlineStore: { acceptDelivery: true, defaultDeliveryFee: 8 } },
+    products: [{ id: 'p1', name: 'Açaí 500ml', salePrice: 26, active: true }],
+    input: {
+      customerName: 'Ana',
+      customerPhone: '5541999999999',
+      deliveryType: 'delivery',
+      paymentMethod: 'dinheiro',
+      items: [{ productId: 'p1', qty: 1 }],
+    },
+  });
+  assert.equal(noAddr.ok, false);
+  assert.equal(noAddr.errorCode, 'address_required');
+
+  const pickupOk = buildWhatsappOrderDocument({
+    enterprise: { onlineStore: { acceptPickup: true, defaultDeliveryFee: 8 } },
+    products: [{ id: 'p1', name: 'Açaí 500ml', salePrice: 26, active: true }],
+    input: {
+      customerName: 'Ana',
+      customerPhone: '5541999999999',
+      deliveryType: 'pickup',
+      paymentMethod: 'dinheiro',
+      items: [{ name: 'Açaí 500ml', qty: 1 }],
+    },
+  });
+  assert.equal(pickupOk.ok, true);
+  assert.equal(pickupOk.docData.deliveryFee, 0);
+  assert.equal(pickupOk.docData.total, 26);
+  assert.equal(pickupOk.docData.paymentMethod, 'cash');
 });

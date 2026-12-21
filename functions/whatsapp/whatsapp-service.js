@@ -38,6 +38,7 @@ const {
   buildN8nTenantSnapshot,
   pushTenantSnapshotToN8n,
   buildCustomerContextPayload,
+  buildWhatsappOrderDocument,
 } = require('./n8n-sync');
 
 // ----------------------------------------------------------------------
@@ -1827,6 +1828,106 @@ async function handleWhatsappN8nBridge(req, res) {
     if (action === 'lookupCustomer') {
       const customerContext = await lookupCustomerContextByPhone(enterpriseId, phone);
       res.status(200).json({ ok: true, enterpriseId, customerContext });
+      return;
+    }
+
+    if (action === 'createOrder') {
+      const [entSnap, prodSnap] = await Promise.all([
+        db().doc(`enterprises/${enterpriseId}`).get(),
+        db()
+          .collection(`enterprises/${enterpriseId}/products`)
+          .where('active', '==', true)
+          .limit(200)
+          .get(),
+      ]);
+      if (!entSnap.exists) {
+        res.status(404).json({ ok: false, errorCode: 'tenant_not_found', message: 'Loja não encontrada.' });
+        return;
+      }
+      const enterprise = entSnap.data() || {};
+      const onlineStore = enterprise.onlineStore || {};
+      const hours = evaluateStoreOpenStatus(onlineStore.openingHours);
+      if (!hours.isOpen) {
+        res.status(200).json({
+          ok: false,
+          errorCode: 'store_closed',
+          message: `A loja está fechada no momento. ${hours.summary}`,
+        });
+        return;
+      }
+
+      const products = prodSnap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
+      const built = buildWhatsappOrderDocument({
+        enterprise,
+        products,
+        input: {
+          customerName: body.customerName,
+          customerPhone: body.phone || body.customerPhone,
+          customerAddress: body.customerAddress,
+          deliveryType: body.deliveryType,
+          paymentMethod: body.paymentMethod,
+          items: body.items,
+          notes: body.notes,
+        },
+        timestamp: nowIso(),
+      });
+
+      if (!built.ok) {
+        res.status(200).json({ ok: false, errorCode: built.errorCode, message: built.message });
+        return;
+      }
+
+      const orderRef = db().collection(`enterprises/${enterpriseId}/onlineOrders`).doc();
+      await orderRef.set(built.docData);
+
+      const slug = String(onlineStore.slug || '').trim();
+      const baseStorefront = String(
+        aiPlatform.storefrontBaseUrl || process.env.PUBLIC_STOREFRONT_BASE_URL || 'https://app.ds3i.com.br'
+      ).replace(/\/+$/, '');
+      const trackLink = slug ? `${baseStorefront}/p/${slug}/order/${orderRef.id}` : '';
+      const storeName = String(enterprise.tradeName || enterprise.name || 'Loja');
+      const modeLabel = built.docData.deliveryType === 'delivery' ? 'Entrega' : 'Retirada no balcão';
+      const itemsText = formatOrderItemsText(built.docData.items);
+
+      // Alerta automático para o dono da loja (cliente recebe a confirmação unificada pelo n8n)
+      const ownerPhone =
+        enterprise.whatsappIntegration?.ownerAlertPhone || onlineStore.whatsapp || '';
+      if (ownerPhone) {
+        dispatchEnterpriseWhatsappEvent({
+          enterpriseId,
+          enterprise,
+          event: 'storeOwnerNewOrder',
+          recipientPhone: ownerPhone,
+          orderId: orderRef.id,
+          vars: {
+            cliente: built.docData.customerName,
+            telefone: built.docData.customerPhone,
+            codigo: built.docData.code,
+            loja: storeName,
+            itens: itemsText,
+            total: formatCurrencyBrl(built.docData.total),
+            modalidade: modeLabel,
+            link: trackLink,
+          },
+        }).catch((err) => {
+          console.error('whatsappN8nBridge storeOwnerNewOrder warning:', err?.message || err);
+        });
+      }
+
+      res.status(200).json({
+        ok: true,
+        orderId: orderRef.id,
+        code: built.docData.code,
+        subtotal: built.docData.subtotal,
+        deliveryFee: built.docData.deliveryFee,
+        total: built.docData.total,
+        deliveryType: built.docData.deliveryType,
+        paymentMethod: built.docData.paymentMethod,
+        customerAddress: built.docData.customerAddress || '',
+        estimatedMinutes: Number(onlineStore.estimatedMinutes || 35),
+        trackLink,
+        items: built.docData.items,
+      });
       return;
     }
 
