@@ -193,7 +193,7 @@ export function AiAssistantSettingsCard() {
               placeholder="https://us-central1-checkout-shop-b5bb3.cloudfunctions.net/whatsappInboundWebhook"
               value={inboundWebhookUrl}
               onChange={(e) => setInboundWebhookUrl(e.target.value)}
-              helperText="Usada pelo botão 1-clique 'Ativar webhook automático' em /dashboard/account/whatsapp."
+              helperText="Usada pelo botão 1-clique 'Ativar webhook' em /dashboard/account/whatsapp."
             />
 
             <TextField
