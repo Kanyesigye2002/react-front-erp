@@ -975,7 +975,7 @@ handlers.disconnectEnterpriseWhatsapp = async (request) => {
 
 async function syncEnterpriseWhatsappToN8n(enterpriseId) {
   try {
-    const aiPlatform = await loadAiPlatformConfig();
+    const aiPlatform = await loadAiPlatformConfig({ bypassCache: true });
     if (!aiPlatform.n8nSyncWebhookUrl) {
       return { n8nSynced: false, n8nSyncWarning: null };
     }
