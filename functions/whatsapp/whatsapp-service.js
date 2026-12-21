@@ -32,6 +32,8 @@ const {
   buildDeterministicFallbackReply,
 } = require('./ai-assistant');
 
+const { buildN8nTenantSnapshot, pushTenantSnapshotToN8n } = require('./n8n-sync');
+
 // ----------------------------------------------------------------------
 
 let _firestore;
@@ -442,6 +444,12 @@ async function loadAiPlatformConfig({ bypassCache = false } = {}) {
   )
     .trim()
     .replace(/\/+$/, '');
+  const n8nSyncWebhookUrl = String(
+    data.n8nSyncWebhookUrl || process.env.N8N_WHATSAPP_SYNC_WEBHOOK_URL || ''
+  ).trim();
+  const n8nSyncSecret = String(
+    data.n8nSyncSecret || process.env.N8N_WHATSAPP_SYNC_SECRET || ''
+  ).trim();
 
   const config = {
     provider,
@@ -451,6 +459,9 @@ async function loadAiPlatformConfig({ bypassCache = false } = {}) {
     apiKeyConfigured: Boolean(apiKey),
     inboundWebhookUrl,
     storefrontBaseUrl,
+    n8nSyncWebhookUrl,
+    n8nSyncSecret,
+    n8nSyncSecretConfigured: Boolean(n8nSyncSecret),
   };
 
   _aiPlatformCache = { loadedAt: Date.now(), config };
@@ -467,6 +478,8 @@ handlers.getAiPlatformStatus = async (request) => {
     apiKeyConfigured: cfg.apiKeyConfigured,
     inboundWebhookUrl: cfg.inboundWebhookUrl,
     storefrontBaseUrl: cfg.storefrontBaseUrl,
+    n8nSyncWebhookUrl: cfg.n8nSyncWebhookUrl,
+    n8nSyncSecretConfigured: cfg.n8nSyncSecretConfigured,
   };
 };
 
@@ -487,6 +500,14 @@ handlers.updateAiPlatformConfig = async (request) => {
     typeof request.data?.storefrontBaseUrl === 'string'
       ? request.data.storefrontBaseUrl.trim().replace(/\/+$/, '')
       : '';
+  const n8nSyncWebhookUrl =
+    typeof request.data?.n8nSyncWebhookUrl === 'string'
+      ? request.data.n8nSyncWebhookUrl.trim()
+      : '';
+  const n8nSyncSecretInput =
+    typeof request.data?.n8nSyncSecret === 'string'
+      ? request.data.n8nSyncSecret.trim()
+      : '';
 
   if (inboundWebhookUrl && !/^https?:\/\/.+/i.test(inboundWebhookUrl)) {
     throw new HttpsError(
@@ -500,11 +521,18 @@ handlers.updateAiPlatformConfig = async (request) => {
       'Informe uma URL válida (http:// ou https://) para o domínio do Cardápio Online.'
     );
   }
+  if (n8nSyncWebhookUrl && !/^https?:\/\/.+/i.test(n8nSyncWebhookUrl)) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Informe uma URL válida (http:// ou https://) para o Webhook de Sync n8n.'
+    );
+  }
 
   const secretRef = db().doc('platformSecrets/aiAssistant');
   const existingSnap = await secretRef.get();
   const existing = existingSnap.exists ? existingSnap.data() || {} : {};
   const finalApiKey = apiKeyInput || String(existing.apiKey || '');
+  const finalN8nSyncSecret = n8nSyncSecretInput || String(existing.n8nSyncSecret || '');
 
   const timestamp = nowIso();
   await Promise.all([
@@ -515,6 +543,8 @@ handlers.updateAiPlatformConfig = async (request) => {
         apiKey: finalApiKey,
         inboundWebhookUrl,
         storefrontBaseUrl,
+        n8nSyncWebhookUrl,
+        n8nSyncSecret: finalN8nSyncSecret,
         updatedAt: timestamp,
       },
       { merge: true }
@@ -529,6 +559,8 @@ handlers.updateAiPlatformConfig = async (request) => {
           apiKeyConfigured: Boolean(finalApiKey),
           inboundWebhookUrl,
           storefrontBaseUrl,
+          n8nSyncWebhookUrl,
+          n8nSyncSecretConfigured: Boolean(finalN8nSyncSecret),
           updatedAt: timestamp,
         },
         { merge: true }
@@ -544,6 +576,8 @@ handlers.updateAiPlatformConfig = async (request) => {
     apiKeyConfigured: Boolean(finalApiKey),
     inboundWebhookUrl,
     storefrontBaseUrl,
+    n8nSyncWebhookUrl,
+    n8nSyncSecretConfigured: Boolean(finalN8nSyncSecret),
   };
 };
 
@@ -939,6 +973,39 @@ handlers.disconnectEnterpriseWhatsapp = async (request) => {
   return { disconnected: true };
 };
 
+async function syncEnterpriseWhatsappToN8n(enterpriseId) {
+  try {
+    const aiPlatform = await loadAiPlatformConfig();
+    if (!aiPlatform.n8nSyncWebhookUrl) {
+      return { n8nSynced: false, n8nSyncWarning: null };
+    }
+    const [entSnap, storeContext] = await Promise.all([
+      db().doc(`enterprises/${enterpriseId}`).get(),
+      loadStoreContext(enterpriseId, { bypassCache: true }),
+    ]);
+    if (!entSnap.exists) {
+      return { n8nSynced: false, n8nSyncWarning: 'Empresa não encontrada para sync n8n.' };
+    }
+    const snapshot = buildN8nTenantSnapshot({
+      enterpriseId,
+      enterprise: entSnap.data() || {},
+      storeContext,
+      nowIso: nowIso(),
+    });
+    const res = await pushTenantSnapshotToN8n({
+      syncUrl: aiPlatform.n8nSyncWebhookUrl,
+      syncSecret: aiPlatform.n8nSyncSecret,
+      snapshot,
+    });
+    return { n8nSynced: res.synced, n8nSyncWarning: res.warning };
+  } catch (err) {
+    return {
+      n8nSynced: false,
+      n8nSyncWarning: String(err?.message || 'Erro ao sincronizar com n8n'),
+    };
+  }
+}
+
 handlers.saveEnterpriseWhatsappSettings = async (request) => {
   const enterpriseId = String(request.data?.enterpriseId || '').trim();
   if (!enterpriseId) throw new HttpsError('invalid-argument', 'enterpriseId required');
@@ -1006,7 +1073,8 @@ handlers.saveEnterpriseWhatsappSettings = async (request) => {
       .set({ enterpriseId, instanceName, updatedAt: timestamp }, { merge: true }),
   ]);
 
-  return { saved: true };
+  const { n8nSynced, n8nSyncWarning } = await syncEnterpriseWhatsappToN8n(enterpriseId);
+  return { saved: true, n8nSynced, n8nSyncWarning };
 };
 
 handlers.sendTestWhatsappMessage = async (request) => {
@@ -1385,7 +1453,8 @@ handlers.enableWhatsappAttendanceWebhook = async (request) => {
     }
   }
 
-  return { webhook, syncedToEvolution, syncWarning };
+  const { n8nSynced, n8nSyncWarning } = await syncEnterpriseWhatsappToN8n(enterpriseId);
+  return { webhook, syncedToEvolution, syncWarning, n8nSynced, n8nSyncWarning };
 };
 
 async function resolveEnterpriseIdByInstance(instanceName) {
