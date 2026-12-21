@@ -40,32 +40,25 @@ export function LayoutSection({
     />
   );
 
+  // Always keep the same tree (sidebar slot + content Box) so toggling
+  // sidebar/header null (e.g. POS focus mode) does not remount `children`.
   return (
     <>
       {inputGlobalStyles}
 
       <Box id="root__layout" className={layoutClasses.root} sx={sx}>
-        {sidebarSection ? (
-          <>
-            {sidebarSection}
-            <Box
-              display="flex"
-              flex="1 1 auto"
-              flexDirection="column"
-              className={layoutClasses.hasSidebar}
-            >
-              {headerSection}
-              {children}
-              {footerSection}
-            </Box>
-          </>
-        ) : (
-          <>
-            {headerSection}
-            {children}
-            {footerSection}
-          </>
-        )}
+        {sidebarSection}
+
+        <Box
+          display="flex"
+          flex="1 1 auto"
+          flexDirection="column"
+          className={sidebarSection ? layoutClasses.hasSidebar : undefined}
+        >
+          {headerSection}
+          {children}
+          {footerSection}
+        </Box>
       </Box>
     </>
   );

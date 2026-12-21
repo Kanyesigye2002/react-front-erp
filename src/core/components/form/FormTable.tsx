@@ -12,7 +12,7 @@ import { Box, Card, Grid, Stack, CardContent } from '@mui/material';
 import { isDefined } from 'src/utils/common-util';
 
 import { toast } from 'src/components/snackbar';
-import { Form } from 'src/components/hook-form';
+import { Form, schemaHelper } from 'src/components/hook-form';
 
 import FrmCalendar from './FrmCalendar';
 import FrmCheckbox from './FrmCheckbox';
@@ -30,11 +30,11 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
 
 
   useImperativeHandle(ref, () => ({
-    setValue,
-    getValues
+    getValues: methods.getValues,
+    setValue: methods.setValue,
   }));
 
-  const { currentValues, columns, setColumns, primaryKey, isValidSave, saveForm, initialize, onRefresh, isLoading, isUpdate, getVisibleColumns, isPendingChanges, updateChangeColumn, setCurrentValues, setColsUpdate } = useFormTable;
+  const { currentValues, columns, setColumns, primaryKey, isValidSave, saveForm, initialize, onRefresh, isLoading, isUpdate, setIsSuccessSubmit, getVisibleColumns, isPendingChanges, updateChangeColumn, setCurrentValues, setColsUpdate, mutate } = useFormTable;
   const [dynamicSchema, setDynamicSchema] = useState<ZodObject<ZodRawShape>>(zod.object({}));
 
   useEffect(() => {
@@ -57,8 +57,6 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
 
   const {
     reset,
-    setValue,
-    getValues,
     handleSubmit,
     formState: { isSubmitting },
   } = methods;
@@ -70,7 +68,7 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
       if (customColumns) {
         const customColumn = customColumns.find(_col => _col.name.toLowerCase() === col.name);
         if (customColumn) {
-          return {
+          col = {
             ...col,
             visible: 'visible' in customColumn ? customColumn.visible : col.visible,
             label: 'label' in customColumn ? customColumn.label : col.label,
@@ -82,10 +80,27 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
             dropDown: 'dropDown' in customColumn ? customColumn.dropDown : col.dropDown,
             radioGroup: 'radioGroup' in customColumn ? customColumn.radioGroup : col.radioGroup,
             component: 'dropDown' in customColumn ? 'Dropdown' : 'radioGroup' in customColumn ? 'RadioGroup' : col.component,
-            // onChange: 'onChange' in customColumn ? customColumn.onChange : col.onChange, // Uncomment if onChange handling is needed
           };
         }
       }
+      // Eventos
+      if (eventsColumns) {
+        const colEvent = eventsColumns.find(_col => _col.name === col.name);
+        if (colEvent?.onChange) {
+          col.onChange = colEvent.onChange;
+        }
+      }
+      // Valores en blanco para componentes 'Number',
+      if (['Date', 'Time', 'DateTime'].includes(col.dataType) && currentValues[col.name] === '') {
+        currentValues[col.name] = null;
+      } else if (col.dataType === 'Boolean' && (currentValues[col.name] === '' || isDefined(currentValues[col.name]) === false)) {
+        currentValues[col.name] = false;
+      }
+      // primaryKey siempre formControlled = true
+      // if (col.name === primaryKey) {
+      //   col.formControlled = true;
+      // }
+
       return col;
     });
 
@@ -100,12 +115,27 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
     // Generar el esquema
     const values = currentValues;
     updatedColumns.forEach((column: Column) => {
-      if (isDefined(column.formControlled) === false || column.name === primaryKey) {
+      if (isDefined(column.formControlled) === false) {
         // para columnas no visibles que se contralan
         column.formControlled = true;
       }
+      // Cuando es Insert
+      if (isUpdate === false && column.name === primaryKey) {
+        column.formControlled = false;
+        column.visible = false;
+        delete values[column.name];
+      }
+      if (isUpdate === true && column.name === primaryKey) {
+        column.formControlled = true;
+        column.visible = false;
+      }
       // Elimina columnas no visibles y no controladas del currentValues
       if (column.visible === false && column.formControlled === false) {
+        delete values[column.name];
+      }
+      if (column.name === 'uuid') {
+        column.formControlled = false;
+        column.visible = false;
         delete values[column.name];
       }
     });
@@ -117,11 +147,14 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
     // Actualizar el estado de columns
     setColumns(updatedColumns);
     // Actualizar el estado de currentValues
+
+    // console.log(values);
     setCurrentValues(values);
-    reset(values);
+
 
     const schemaObject: { [key: string]: any } = {};
     updatedColumns.forEach(column => {
+      // console.log(column);
       if (column.visible === true || column.formControlled === true) {
         let fieldSchema: any;
         if (column.name === primaryKey) {
@@ -130,10 +163,12 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
         else {
           switch (column.dataType) {
             case 'Number':
-              fieldSchema = zod.number();
+              fieldSchema = zod.union([zod.number(), zod.string().transform(value => value === '' ? null : parseFloat(value))])
+                .refine(value => value === null || typeof value === 'number', { message: `${column.label} debe ser un número o estar vacío` });
               if (column.required) {
                 fieldSchema = fieldSchema.min(1, { message: `${column.label} es obligatorio!` });
               }
+
               break;
             case 'String':
               fieldSchema = zod.string();
@@ -143,31 +178,53 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
               if (column.length) {
                 fieldSchema = fieldSchema.max(column.length, { message: `${column.label} debe tener máximo ${column.length} caracteres!` });
               }
+
+              break;
+            case 'Boolean':
+              fieldSchema = zod.boolean();
+              if (column.required) {
+                fieldSchema = fieldSchema.min(1, { message: `${column.label} es obligatorio!` });
+              }
+
+              break;
+            case 'Date':
+              fieldSchema = schemaHelper.date({ message: { required_error: `${column.label} es obligatorio!` } });
+
               break;
             default:
               fieldSchema = zod.any();
           }
         }
-
+        fieldSchema = fieldSchema.nullable();
         schemaObject[column.name] = fieldSchema;
       }
     });
     // console.log(schemaObject);
     const generatedSchema = zod.object(schemaObject)
     setDynamicSchema(schema ? generatedSchema.merge(schema) : generatedSchema);
+    reset(values);
   };
 
 
-  const onSubmit = handleSubmit(async (data) => {
+  const handleOnSubmit = handleSubmit(async (data) => {
     try {
+      // console.log(data);
       if (await isValidSave(data)) {
         const param = {
           listQuery: saveForm(data)
         }
         await save(param);
-        setCurrentValues(data);
-        setColsUpdate([]);
+        setIsSuccessSubmit(true);
         toast.success(!isUpdate ? 'Creado con exito!' : 'Actualizado con exito!');
+        if (isUpdate) {
+          setCurrentValues(data);
+          setColsUpdate([]);
+          mutate();
+        }
+        else {
+          reset();
+        }
+
       }
       // console.log('DATA', data);
     } catch (error) {
@@ -202,7 +259,7 @@ const FormTable = forwardRef(({ useFormTable, customColumns, eventsColumns, sche
   // *******
 
   return (
-    <Form methods={methods} onSubmit={onSubmit}>
+    <Form methods={methods} onSubmit={handleOnSubmit}>
       {
         initialize === false || isLoading === true ? (
           <FormTableSkeleton showToolbar={showToolbar} showSubmit={showSubmit} numColumns={getVisibleColumns().length || numSkeletonCols} />

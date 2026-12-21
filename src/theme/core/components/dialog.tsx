@@ -7,6 +7,10 @@ const MuiDialog: Components<Theme>['MuiDialog'] = {
    * STYLE
    *************************************** */
   styleOverrides: {
+    container: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     paper: ({ ownerState, theme }) => ({
       boxShadow: theme.customShadows.dialog,
       borderRadius: theme.shape.borderRadius * 2,

@@ -1,10 +1,12 @@
-import type { IUserAccountBillingHistory } from 'src/types/user';
+import type { SubscriptionInvoice } from 'src/api/firestore/billing';
 
-import Link from '@mui/material/Link';
+import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
+import Tooltip from '@mui/material/Tooltip';
+import IconButton from '@mui/material/IconButton';
 import CardHeader from '@mui/material/CardHeader';
 import Typography from '@mui/material/Typography';
 import ListItemText from '@mui/material/ListItemText';
@@ -14,65 +16,175 @@ import { useBoolean } from 'src/hooks/use-boolean';
 import { fDate } from 'src/utils/format-time';
 import { fCurrency } from 'src/utils/format-number';
 
+import { useTranslate } from 'src/locales';
+
 import { Iconify } from 'src/components/iconify';
 
 // ----------------------------------------------------------------------
 
 type Props = {
-  invoices: IUserAccountBillingHistory[];
+  invoices: SubscriptionInvoice[];
+  onSelectInvoice?: (invoice: SubscriptionInvoice) => void;
 };
 
-export function AccountBillingHistory({ invoices }: Props) {
+function formatShortInvoiceId(rawId: string): string {
+  const clean = String(rawId || '').trim();
+  if (clean.length <= 12) return clean;
+  return `${clean.slice(0, 6)}…${clean.slice(-4)}`;
+}
+
+function handleRowKeyDown(
+  event: React.KeyboardEvent,
+  onActivate: () => void
+): void {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    onActivate();
+  }
+}
+
+export function AccountBillingHistory({ invoices, onSelectInvoice }: Props) {
+  const { t } = useTranslate('common');
   const showMore = useBoolean();
 
   return (
     <Card>
-      <CardHeader title="Invoice history" />
+      <CardHeader title={t('billing.invoices')} />
 
       <Stack spacing={1.5} sx={{ px: 3, pt: 3 }}>
-        {(showMore.value ? invoices : invoices.slice(0, 8)).map((invoice) => (
-          <Stack key={invoice.id} direction="row" alignItems="center">
-            <ListItemText
-              primary={invoice.invoiceNumber}
-              secondary={fDate(invoice.createdAt)}
-              primaryTypographyProps={{ typography: 'body2' }}
-              secondaryTypographyProps={{
-                mt: 0.5,
-                component: 'span',
-                typography: 'caption',
-                color: 'text.disabled',
+        {(showMore.value ? invoices : invoices.slice(0, 8)).map((invoice) => {
+          const fullId = invoice.asaasPaymentId || invoice.id;
+          const shortId = formatShortInvoiceId(fullId);
+
+          return (
+            <Box
+              key={invoice.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelectInvoice?.(invoice)}
+              onKeyDown={(event) =>
+                handleRowKeyDown(event, () => onSelectInvoice?.(invoice))
+              }
+              sx={{
+                gap: 1,
+                minWidth: 0,
+                width: 1,
+                display: 'flex',
+                cursor: 'pointer',
+                alignItems: 'center',
+                borderRadius: 1,
+                textAlign: 'left',
+                px: 0.5,
+                py: 0.25,
+                mx: -0.5,
+                '&:hover': { bgcolor: 'action.hover' },
               }}
-            />
+            >
+              <ListItemText
+                sx={{ minWidth: 0, flex: 1, mr: 0.5 }}
+                primary={
+                  <Tooltip title={fullId} placement="top" arrow>
+                    <Box
+                      component="span"
+                      sx={{
+                        display: 'inline-block',
+                        maxWidth: 110,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        verticalAlign: 'bottom',
+                      }}
+                    >
+                      {shortId}
+                    </Box>
+                  </Tooltip>
+                }
+                secondary={`${invoice.status} · ${invoice.billingType || '—'}`}
+                primaryTypographyProps={{ typography: 'caption', fontWeight: 600, noWrap: true }}
+                secondaryTypographyProps={{
+                  mt: 0.25,
+                  noWrap: true,
+                  component: 'span',
+                  typography: 'caption',
+                  color: 'text.disabled',
+                }}
+              />
 
-            <Typography variant="body2" sx={{ textAlign: 'right', mr: 5 }}>
-              {fCurrency(invoice.price)}
-            </Typography>
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.secondary', flexShrink: 0, whiteSpace: 'nowrap' }}
+              >
+                {invoice.dueDate ? fDate(invoice.dueDate) : '—'}
+              </Typography>
 
-            <Link color="inherit" underline="always" variant="body2" href="#">
-              PDF
-            </Link>
-          </Stack>
-        ))}
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 600,
+                  textAlign: 'right',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                  minWidth: 64,
+                }}
+              >
+                {fCurrency(invoice.value)}
+              </Typography>
+
+              {invoice.invoiceUrl ? (
+                <IconButton
+                  component="a"
+                  href={invoice.invoiceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="small"
+                  aria-label={t('billing.invoicePdf') || 'PDF'}
+                  onClick={(event) => event.stopPropagation()}
+                  sx={{ flexShrink: 0, ml: 0.25 }}
+                >
+                  <Iconify icon="solar:file-text-bold" width={18} />
+                </IconButton>
+              ) : (
+                <Typography
+                  variant="caption"
+                  color="text.disabled"
+                  sx={{ flexShrink: 0, ml: 0.5, width: 24, textAlign: 'center' }}
+                >
+                  —
+                </Typography>
+              )}
+            </Box>
+          );
+        })}
+
+        {!invoices.length && (
+          <Typography variant="body2" color="text.secondary">
+            —
+          </Typography>
+        )}
 
         <Divider sx={{ borderStyle: 'dashed' }} />
       </Stack>
 
-      <Stack alignItems="flex-start" sx={{ p: 2 }}>
-        <Button
-          size="small"
-          color="inherit"
-          startIcon={
-            <Iconify
-              width={16}
-              icon={showMore.value ? 'eva:arrow-ios-upward-fill' : 'eva:arrow-ios-downward-fill'}
-              sx={{ mr: -0.5 }}
-            />
-          }
-          onClick={showMore.onToggle}
-        >
-          Show {showMore.value ? `less` : `more`}
-        </Button>
-      </Stack>
+      {invoices.length > 8 && (
+        <Stack alignItems="flex-start" sx={{ p: 2 }}>
+          <Button
+            size="small"
+            color="inherit"
+            startIcon={
+              <Iconify
+                width={16}
+                icon={
+                  showMore.value ? 'eva:arrow-ios-upward-fill' : 'eva:arrow-ios-downward-fill'
+                }
+                sx={{ mr: -0.5 }}
+              />
+            }
+            onClick={showMore.onToggle}
+          >
+            {showMore.value ? t('billing.showLess') : t('billing.showMore')}
+          </Button>
+        </Stack>
+      )}
     </Card>
   );
 }

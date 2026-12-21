@@ -1,10 +1,17 @@
+import type { NavSectionProps } from 'src/components/nav-section';
+
+import { useMemo } from 'react';
+
 import { paths } from 'src/routes/paths';
 
+import { useTranslate } from 'src/locales';
 import { CONFIG } from 'src/config-global';
+import { getEffectivePermissions } from 'src/api/firestore/members';
 
 import { Label } from 'src/components/label';
-import { Iconify } from 'src/components/iconify';
 import { SvgColor } from 'src/components/svg-color';
+
+import { useAuthContext } from 'src/auth/hooks';
 
 // ----------------------------------------------------------------------
 
@@ -13,240 +20,359 @@ const icon = (name: string) => (
 );
 
 const ICONS = {
-  job: icon('ic-job'),
-  blog: icon('ic-blog'),
-  chat: icon('ic-chat'),
-  mail: icon('ic-mail'),
   user: icon('ic-user'),
-  file: icon('ic-file'),
   lock: icon('ic-lock'),
-  tour: icon('ic-tour'),
   order: icon('ic-order'),
-  label: icon('ic-label'),
-  blank: icon('ic-blank'),
   kanban: icon('ic-kanban'),
-  folder: icon('ic-folder'),
-  course: icon('ic-course'),
   banking: icon('ic-banking'),
-  booking: icon('ic-booking'),
   invoice: icon('ic-invoice'),
   product: icon('ic-product'),
-  calendar: icon('ic-calendar'),
-  disabled: icon('ic-disabled'),
-  external: icon('ic-external'),
-  menuItem: icon('ic-menu-item'),
-  ecommerce: icon('ic-ecommerce'),
   analytics: icon('ic-analytics'),
+  ecommerce: icon('ic-ecommerce'),
   dashboard: icon('ic-dashboard'),
-  parameter: icon('ic-parameter'),
 };
+
+type NavItem = NavSectionProps['data'][number]['items'][number];
 
 // ----------------------------------------------------------------------
 
-export const navData = [
-  /**
-   * Overview
-   */
-  {
-    subheader: 'Overview',
-    items: [
-      { title: 'App', path: paths.dashboard.root, icon: ICONS.dashboard },
-      { title: 'Ecommerce', path: paths.dashboard.general.ecommerce, icon: ICONS.ecommerce },
-      { title: 'Analytics', path: paths.dashboard.general.analytics, icon: ICONS.analytics },
-      { title: 'Banking', path: paths.dashboard.general.banking, icon: ICONS.banking },
-      { title: 'Booking', path: paths.dashboard.general.booking, icon: ICONS.booking },
-      { title: 'File', path: paths.dashboard.general.file, icon: ICONS.file },
-      { title: 'Course', path: paths.dashboard.general.course, icon: ICONS.course },
-    ],
-  },
-  /**
-   * Management
-   */
-  {
-    subheader: 'Management',
-    items: [
+export function useNavData(options?: { onlineOrdersCount?: number }): NavSectionProps['data'] {
+  const { t } = useTranslate('common');
+  const { user } = useAuthContext();
+  const onlineOrdersCount = options?.onlineOrdersCount ?? 0;
+  const platformAdmin = Boolean(user?.platformAdmin);
+  const isAdminOrGestor =
+    platformAdmin || user?.role === 'admin' || user?.role === 'gestor';
+  const perms = useMemo(
+    () => getEffectivePermissions(user?.role, user?.permissions as string[] | undefined),
+    [user?.permissions, user?.role]
+  );
+
+  return useMemo(() => {
+    const onlineOrdersBadge =
+      onlineOrdersCount > 0 ? (
+        <Label color="error" variant="inverted">
+          {onlineOrdersCount}
+        </Label>
+      ) : undefined;
+
+    const overviewItems: NavItem[] = [
+      ...(perms.has('dre') || isAdminOrGestor
+        ? [
+            {
+              title: t('nav.app', { defaultValue: 'Geral' }),
+              path: paths.dashboard.root,
+              icon: ICONS.dashboard,
+            },
+            {
+              title: t('nav.salesFinance', { defaultValue: 'Vendas & Financeiro' }),
+              path: paths.dashboard.general.salesFinance,
+              icon: ICONS.ecommerce,
+            },
+          ]
+        : perms.has('pos')
+          ? [
+              {
+                title: t('nav.sellerHome', { defaultValue: 'Meu dia' }),
+                path: paths.dashboard.root,
+                icon: ICONS.dashboard,
+              },
+            ]
+          : []),
+      ...(perms.has('processing') || isAdminOrGestor
+        ? [
+            {
+              title: t('nav.production', { defaultValue: 'Produção' }),
+              path: paths.dashboard.general.production,
+              icon: ICONS.analytics,
+            },
+          ]
+        : []),
+    ];
+
+    const managementItems: NavItem[] = [
+      ...(perms.has('pos')
+        ? [
+            {
+              title: t('nav.pos'),
+              // root path keeps parent active on /pos/sales/:id (deep match)
+              path: paths.dashboard.pos.root,
+              icon: ICONS.invoice,
+              ...(onlineOrdersBadge ? { info: onlineOrdersBadge } : {}),
+              children: [
+                { title: t('nav.posCheckout'), path: paths.dashboard.pos.checkout },
+                { title: t('nav.salesHistory'), path: paths.dashboard.pos.sales },
+                {
+                  title: t('nav.onlineOrders', { defaultValue: 'Pedidos' }),
+                  path: paths.dashboard.pos.onlineOrders,
+                  ...(onlineOrdersBadge ? { info: onlineOrdersBadge } : {}),
+                },
+                {
+                  title: t('nav.tables', { defaultValue: 'Mesas' }),
+                  path: paths.dashboard.pos.tables,
+                },
+                {
+                  title: t('nav.kitchen', { defaultValue: 'Cozinha (KDS)' }),
+                  path: paths.dashboard.pos.kitchen,
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(perms.has('customers')
+        ? [
+            {
+              title: t('nav.customers', { defaultValue: 'Clientes' }),
+              path: paths.dashboard.customers.root,
+              icon: ICONS.user,
+              children: [
+                {
+                  title: t('nav.customersList', { defaultValue: 'Lista' }),
+                  path: paths.dashboard.customers.list,
+                },
+                {
+                  title: t('nav.customersCreate', { defaultValue: 'Novo cliente' }),
+                  path: paths.dashboard.customers.create,
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(perms.has('products')
+        ? [
+            {
+              title: t('nav.products'),
+              path: paths.dashboard.products.root,
+              icon: ICONS.product,
+              children: [
+                {
+                  title: t('nav.productsList', { defaultValue: 'Lista' }),
+                  path: paths.dashboard.products.list,
+                },
+                {
+                  title: t('nav.productsCreate', { defaultValue: 'Novo produto' }),
+                  path: paths.dashboard.products.create,
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(perms.has('suppliers')
+        ? [
+            {
+              title: t('nav.suppliers'),
+              path: paths.dashboard.suppliers.root,
+              icon: ICONS.ecommerce,
+              children: [
+                {
+                  title: t('nav.suppliersList', { defaultValue: 'Lista' }),
+                  path: paths.dashboard.suppliers.list,
+                },
+                {
+                  title: t('nav.suppliersCreate', { defaultValue: 'Novo fornecedor' }),
+                  path: paths.dashboard.suppliers.create,
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(perms.has('processing')
+        ? [
+            {
+              title: t('nav.processing'),
+              path: paths.dashboard.processing.root,
+              icon: ICONS.kanban,
+              children: [
+                {
+                  title: t('nav.processingList', { defaultValue: 'Ordens' }),
+                  path: paths.dashboard.processing.list,
+                },
+                {
+                  title: t('nav.processingCreate', { defaultValue: 'Nova ordem' }),
+                  path: paths.dashboard.processing.create,
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(perms.has('batches_read') || perms.has('batches_write')
+        ? [
+            {
+              title: t('nav.batches'),
+              // MUST be root (/batches), not /batches/list — otherwise create/movements
+              // do not keep the parent highlighted (useActiveLink deep includes).
+              path: paths.dashboard.batches.root,
+              icon: ICONS.order,
+              children: [
+                { title: t('nav.batchesList'), path: paths.dashboard.batches.list },
+                ...(perms.has('batches_write')
+                  ? [{ title: t('nav.batchEntry'), path: paths.dashboard.batches.create }]
+                  : []),
+                { title: t('nav.stockMovements'), path: paths.dashboard.batches.movements },
+              ],
+            },
+          ]
+        : []),
+    ];
+
+    const financeItems: NavItem[] = [
+      ...(perms.has('cash_close') || perms.has('dre')
+        ? [
+            {
+              title: t('nav.cash', { defaultValue: 'Financeiro e Caixa' }),
+              path: paths.dashboard.cash.root,
+              icon: ICONS.banking,
+              children: [
+                ...(perms.has('cash_close')
+                  ? [
+                      {
+                        title: t('nav.cashSession', {
+                          defaultValue: 'Caixa (Fechamento Cego)',
+                        }),
+                        path: paths.dashboard.cash.root,
+                      },
+                    ]
+                  : []),
+                ...(perms.has('dre')
+                  ? [
+                      {
+                        title: t('nav.dre', { defaultValue: 'DRE Financeiro' }),
+                        path: paths.dashboard.cash.dre,
+                      },
+                      {
+                        title: t('nav.cashLedger', { defaultValue: 'Extrato de caixa' }),
+                        path: paths.dashboard.cash.ledger,
+                      },
+                      {
+                        title: t('nav.sellerRanking', {
+                          defaultValue: 'Ranking de vendedores',
+                        }),
+                        path: paths.dashboard.cash.ranking,
+                      },
+                      {
+                        title: t('nav.payables', { defaultValue: 'Contas a pagar' }),
+                        path: paths.dashboard.cash.payables,
+                      },
+                      {
+                        title: t('nav.receivables', { defaultValue: 'Contas a receber' }),
+                        path: paths.dashboard.cash.receivables,
+                      },
+                    ]
+                  : []),
+              ],
+            },
+          ]
+        : []),
+    ];
+
+    const adminItems: NavItem[] = [
+      ...(platformAdmin
+        ? [
+            {
+              title: t('nav.enterprises'),
+              path: paths.dashboard.enterprises.root,
+              icon: ICONS.banking,
+              children: [
+                {
+                  title: t('nav.enterprisesList', { defaultValue: 'Lista' }),
+                  path: paths.dashboard.enterprises.list,
+                },
+                {
+                  title: t('nav.enterprisesCreate', { defaultValue: 'Nova empresa' }),
+                  path: paths.dashboard.enterprises.create,
+                },
+              ],
+            },
+            {
+              title: t('nav.plans', { defaultValue: 'Planos' }),
+              path: paths.dashboard.plans.root,
+              icon: ICONS.invoice,
+              children: [
+                {
+                  title: t('nav.plansList', { defaultValue: 'Lista' }),
+                  path: paths.dashboard.plans.list,
+                },
+                {
+                  title: t('nav.plansCreate', { defaultValue: 'Novo plano' }),
+                  path: paths.dashboard.plans.create,
+                },
+              ],
+            },
+            {
+              title: t('nav.billingSettings', { defaultValue: 'Cobrança e Integrações' }),
+              path: paths.dashboard.billingSettings,
+              icon: ICONS.banking,
+            },
+          ]
+        : []),
+      ...(isAdminOrGestor
+        ? [
+            {
+              title: t('nav.team', { defaultValue: 'Colaboradores (Acesso)' }),
+              path: paths.dashboard.team.root,
+              icon: ICONS.lock,
+              children: [
+                {
+                  title: t('nav.teamList', { defaultValue: 'Lista' }),
+                  path: paths.dashboard.team.list,
+                },
+              ],
+            },
+          ]
+        : []),
       {
-        title: 'User',
-        path: paths.dashboard.user.root,
+        title: t('nav.account'),
+        path: paths.dashboard.account.root,
         icon: ICONS.user,
         children: [
-          { title: 'Profile', path: paths.dashboard.user.root },
-          { title: 'Cards', path: paths.dashboard.user.cards },
-          { title: 'List', path: paths.dashboard.user.list },
-          { title: 'Create', path: paths.dashboard.user.new },
-          { title: 'Edit', path: paths.dashboard.user.demo.edit },
-          { title: 'Account', path: paths.dashboard.user.account },
-        ],
-      },
-      {
-        title: 'Product',
-        path: paths.dashboard.product.root,
-        icon: ICONS.product,
-        children: [
-          { title: 'List', path: paths.dashboard.product.root },
-          { title: 'Details', path: paths.dashboard.product.demo.details },
-          { title: 'Create', path: paths.dashboard.product.new },
-          { title: 'Edit', path: paths.dashboard.product.demo.edit },
-        ],
-      },
-      {
-        title: 'Order',
-        path: paths.dashboard.order.root,
-        icon: ICONS.order,
-        children: [
-          { title: 'List', path: paths.dashboard.order.root },
-          { title: 'Details', path: paths.dashboard.order.demo.details },
-        ],
-      },
-      {
-        title: 'Invoice',
-        path: paths.dashboard.invoice.root,
-        icon: ICONS.invoice,
-        children: [
-          { title: 'List', path: paths.dashboard.invoice.root },
-          { title: 'Details', path: paths.dashboard.invoice.demo.details },
-          { title: 'Create', path: paths.dashboard.invoice.new },
-          { title: 'Edit', path: paths.dashboard.invoice.demo.edit },
-        ],
-      },
-      {
-        title: 'Blog',
-        path: paths.dashboard.post.root,
-        icon: ICONS.blog,
-        children: [
-          { title: 'List', path: paths.dashboard.post.root },
-          { title: 'Details', path: paths.dashboard.post.demo.details },
-          { title: 'Create', path: paths.dashboard.post.new },
-          { title: 'Edit', path: paths.dashboard.post.demo.edit },
-        ],
-      },
-      {
-        title: 'Job',
-        path: paths.dashboard.job.root,
-        icon: ICONS.job,
-        children: [
-          { title: 'List', path: paths.dashboard.job.root },
-          { title: 'Details', path: paths.dashboard.job.demo.details },
-          { title: 'Create', path: paths.dashboard.job.new },
-          { title: 'Edit', path: paths.dashboard.job.demo.edit },
-        ],
-      },
-      {
-        title: 'Tour',
-        path: paths.dashboard.tour.root,
-        icon: ICONS.tour,
-        children: [
-          { title: 'List', path: paths.dashboard.tour.root },
-          { title: 'Details', path: paths.dashboard.tour.demo.details },
-          { title: 'Create', path: paths.dashboard.tour.new },
-          { title: 'Edit', path: paths.dashboard.tour.demo.edit },
-        ],
-      },
-      { title: 'File manager', path: paths.dashboard.fileManager, icon: ICONS.folder },
-      {
-        title: 'Mail',
-        path: paths.dashboard.mail,
-        icon: ICONS.mail,
-        info: (
-          <Label color="error" variant="inverted">
-            +32
-          </Label>
-        ),
-      },
-      { title: 'Chat', path: paths.dashboard.chat, icon: ICONS.chat },
-      { title: 'Calendar', path: paths.dashboard.calendar, icon: ICONS.calendar },
-      { title: 'Kanban', path: paths.dashboard.kanban, icon: ICONS.kanban },
-    ],
-  },
-  /**
-   * Item State
-   */
-  {
-    subheader: 'Misc',
-    items: [
-      {
-        // default roles : All roles can see this entry.
-        // roles: ['user'] Only users can see this item.
-        // roles: ['admin'] Only admin can see this item.
-        // roles: ['admin', 'manager'] Only admin/manager can see this item.
-        // Reference from 'src/guards/RoleBasedGuard'.
-        title: 'Permission',
-        path: paths.dashboard.permission,
-        icon: ICONS.lock,
-        roles: ['admin', 'manager'],
-        caption: 'Only admin can see this item',
-      },
-      {
-        title: 'Level',
-        path: '#/dashboard/menu_level',
-        icon: ICONS.menuItem,
-        children: [
           {
-            title: 'Level 1a',
-            path: '#/dashboard/menu_level/menu_level_1a',
-            children: [
-              {
-                title: 'Level 2a',
-                path: '#/dashboard/menu_level/menu_level_1a/menu_level_2a',
-              },
-              {
-                title: 'Level 2b',
-                path: '#/dashboard/menu_level/menu_level_1a/menu_level_2b',
-                children: [
-                  {
-                    title: 'Level 3a',
-                    path: '#/dashboard/menu_level/menu_level_1a/menu_level_2b/menu_level_3a',
-                  },
-                  {
-                    title: 'Level 3b',
-                    path: '#/dashboard/menu_level/menu_level_1a/menu_level_2b/menu_level_3b',
-                  },
-                ],
-              },
-            ],
+            title: t('nav.accountGeneral', { defaultValue: 'Geral' }),
+            path: paths.dashboard.account.general,
           },
-          { title: 'Level 1b', path: '#/dashboard/menu_level/menu_level_1b' },
+          {
+            title: t('nav.accountPassword', { defaultValue: 'Alterar senha' }),
+            path: paths.dashboard.account.changePassword,
+          },
+          ...(user?.enterpriseId
+            ? [
+                {
+                  title: t('nav.accountCompany', { defaultValue: 'Empresa' }),
+                  path: paths.dashboard.account.company,
+                },
+                {
+                  title: t('nav.accountFiscal', { defaultValue: 'Fiscal' }),
+                  path: paths.dashboard.account.fiscal,
+                },
+                {
+                  title: t('nav.accountOnlineStore', { defaultValue: 'Loja online' }),
+                  path: paths.dashboard.account.onlineStore,
+                },
+                {
+                  title: 'WhatsApp',
+                  path: paths.dashboard.account.whatsapp,
+                },
+              ]
+            : []),
+          ...(user?.role === 'admin'
+            ? [
+                {
+                  title: t('nav.accountBilling', { defaultValue: 'Assinatura' }),
+                  path: paths.dashboard.account.billing,
+                },
+              ]
+            : []),
         ],
       },
+    ];
+
+    return [
+      { subheader: t('nav.overview'), items: overviewItems },
+      { subheader: t('nav.management'), items: managementItems },
       {
-        title: 'Disabled',
-        path: '#disabled',
-        icon: ICONS.disabled,
-        disabled: true,
+        subheader: t('nav.finance', { defaultValue: 'Financeiro' }),
+        items: financeItems,
       },
-      {
-        title: 'Label',
-        path: '#label',
-        icon: ICONS.label,
-        info: (
-          <Label
-            color="info"
-            variant="inverted"
-            startIcon={<Iconify icon="solar:bell-bing-bold-duotone" />}
-          >
-            NEW
-          </Label>
-        ),
-      },
-      {
-        title: 'Caption',
-        path: '#caption',
-        icon: ICONS.menuItem,
-        caption:
-          'Quisque malesuada placerat nisl. In hac habitasse platea dictumst. Cras id dui. Pellentesque commodo eros a enim. Morbi mollis tellus ac sapien.',
-      },
-      {
-        title: 'Params',
-        path: '/dashboard/params?id=e99f09a7-dd88-49d5-b1c8-1daf80c2d7b1',
-        icon: ICONS.parameter,
-      },
-      {
-        title: 'External link',
-        path: 'https://www.google.com/',
-        icon: ICONS.external,
-        info: <Iconify width={18} icon="prime:external-link" />,
-      },
-      { title: 'Blank', path: paths.dashboard.blank, icon: ICONS.blank },
-    ],
-  },
-];
+      { subheader: t('nav.administration'), items: adminItems },
+    ].filter((section) => section.items.length > 0);
+  }, [isAdminOrGestor, onlineOrdersCount, perms, platformAdmin, t, user?.enterpriseId, user?.role]);
+}

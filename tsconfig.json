@@ -23,15 +23,44 @@
     "noFallthroughCasesInSwitch": true,
     "useUnknownInCatchVariables": false,
     "allowSyntheticDefaultImports": true,
-    "forceConsistentCasingInFileNames": true,
+    "forceConsistentCasingInFileNames": true
   },
   "include": [
     "**/*.ts",
     "**/*.tsx",
-    "src/**/*",
+    "src/**/*"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "docs",
+    "src/auth/context/amplify",
+    "src/auth/context/auth0",
+    "src/auth/context/supabase",
+    "src/lib/supabase.ts",
+    "src/layouts/config-nav-main.tsx",
+    "src/layouts/main",
+    "src/sections/_examples",
+    "src/sections/auth/amplify",
+    "src/sections/auth/auth0",
+    "src/sections/auth/supabase",
+    "src/sections/checkout",
+    "src/sections/home",
+    "src/pages/auth/amplify",
+    "src/pages/auth/auth0",
+    "src/pages/auth/supabase",
+    "src/pages/about-us",
+    "src/pages/auth-demo",
+    "src/pages/blank",
+    "src/pages/coming-soon",
+    "src/pages/components",
+    "src/pages/contact-us",
+    "src/pages/faqs",
+    "src/pages/home.tsx",
+    "src/pages/maintenance",
+    "src/pages/payment",
+    "src/pages/post",
+    "src/pages/pricing",
+    "src/pages/product"
   ],
   "references": [
     {

@@ -1,51 +1,73 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, useRoutes } from 'react-router-dom';
 
-import { MainLayout } from 'src/layouts/main';
+import { paths } from 'src/routes/paths';
+
+import { CONFIG } from 'src/config-global';
 
 import { SplashScreen } from 'src/components/loading-screen';
 
 import { authRoutes } from './auth';
-import { mainRoutes } from './main';
-import { authDemoRoutes } from './auth-demo';
 import { dashboardRoutes } from './dashboard';
-import { componentsRoutes } from './components';
+import { posDisplayRoutes } from './pos-display';
+import { publicStoreRoutes } from './public-store';
 
 // ----------------------------------------------------------------------
 
-const HomePage = lazy(() => import('src/pages/home'));
+const Page404 = lazy(() => import('src/pages/error/404'));
+const Page403 = lazy(() => import('src/pages/error/403'));
+const Page500 = lazy(() => import('src/pages/error/500'));
+
+const homeRedirect =
+  CONFIG.auth.method === 'firebase' ? paths.auth.firebase.signIn : CONFIG.auth.redirectPath;
 
 export function Router() {
   return useRoutes([
     {
       path: '/',
-      /**
-       * Skip home page
-       * element: <Navigate to={CONFIG.auth.redirectPath} replace />,
-       */
+      element: <Navigate to={homeRedirect} replace />,
+    },
+    ...publicStoreRoutes,
+    ...posDisplayRoutes,
+    ...authRoutes,
+    ...dashboardRoutes,
+    {
+      path: 'error',
+      children: [
+        {
+          path: '403',
+          element: (
+            <Suspense fallback={<SplashScreen />}>
+              <Page403 />
+            </Suspense>
+          ),
+        },
+        {
+          path: '404',
+          element: (
+            <Suspense fallback={<SplashScreen />}>
+              <Page404 />
+            </Suspense>
+          ),
+        },
+        {
+          path: '500',
+          element: (
+            <Suspense fallback={<SplashScreen />}>
+              <Page500 />
+            </Suspense>
+          ),
+        },
+      ],
+    },
+    {
+      path: '404',
       element: (
         <Suspense fallback={<SplashScreen />}>
-          <MainLayout>
-            <HomePage />
-          </MainLayout>
+          <Page404 />
         </Suspense>
       ),
     },
-
-    // Auth
-    ...authRoutes,
-    ...authDemoRoutes,
-
-    // Dashboard
-    ...dashboardRoutes,
-
-    // Main
-    ...mainRoutes,
-
-    // Components
-    ...componentsRoutes,
-
-    // No match
     { path: '*', element: <Navigate to="/404" replace /> },
   ]);
 }

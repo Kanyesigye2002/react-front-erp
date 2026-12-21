@@ -2,20 +2,32 @@ import type { SettingsState } from 'src/components/settings';
 import type { NavSectionProps } from 'src/components/nav-section';
 import type { Theme, SxProps, CSSObject, Breakpoint } from '@mui/material/styles';
 
-import { useMemo } from 'react';
+import { useMemo, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 
-import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
 import { iconButtonClasses } from '@mui/material/IconButton';
 
+import { paths } from 'src/routes/paths';
+
 import { useBoolean } from 'src/hooks/use-boolean';
+import { useOnlineOrdersMonitor } from 'src/hooks/use-online-orders-monitor';
 
 import { allLangs } from 'src/locales';
-import { _contacts, _notifications } from 'src/_mock';
 import { varAlpha, stylesMode } from 'src/theme/styles';
 
 import { bulletColor } from 'src/components/nav-section';
 import { useSettingsContext } from 'src/components/settings';
+import { PwaInstallButton } from 'src/components/pwa-install-button/pwa-install-button';
+import { TableAlertFloatingBanner } from 'src/components/table-alert-banner/table-alert-floating-banner';
+
+import {
+  usePosFocusMode,
+  PosFocusModeProvider,
+} from 'src/sections/pos/pos-focus-mode-context';
+
+import { useAuthContext } from 'src/auth/hooks';
 
 import { Main } from './main';
 import { NavMobile } from './nav-mobile';
@@ -24,9 +36,10 @@ import { NavVertical } from './nav-vertical';
 import { NavHorizontal } from './nav-horizontal';
 import { _account } from '../config-nav-account';
 import { HeaderBase } from '../core/header-base';
-import { _workspaces } from '../config-nav-workspace';
+import { useNavData } from '../config-nav-dashboard';
 import { LayoutSection } from '../core/layout-section';
-import { navData as dashboardNavData } from '../config-nav-dashboard';
+import { OfflineBanner } from '../components/offline-banner';
+import { UserSwitchBanner } from '../components/user-switch-banner';
 
 // ----------------------------------------------------------------------
 
@@ -38,8 +51,18 @@ export type DashboardLayoutProps = {
   };
 };
 
-export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
+export function DashboardLayout(props: DashboardLayoutProps) {
+  return (
+    <PosFocusModeProvider>
+      <DashboardLayoutContent {...props} />
+    </PosFocusModeProvider>
+  );
+}
+
+function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
+  const { focused: posFocused, setFocused: setPosFocused } = usePosFocusMode();
   const theme = useTheme();
+  const { pathname } = useLocation();
 
   const mobileNavOpen = useBoolean();
 
@@ -49,7 +72,14 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
 
   const layoutQuery: Breakpoint = 'lg';
 
+  const { activeCount, notifications } = useOnlineOrdersMonitor();
+
+  const dashboardNavData = useNavData({ onlineOrdersCount: activeCount });
   const navData = data?.nav ?? dashboardNavData;
+
+  const { user } = useAuthContext();
+  const currentRole = typeof user?.role === 'string' ? user.role : undefined;
+  const navSlotProps = { currentRole };
 
   const isNavMini = settings.navLayout === 'mini';
 
@@ -57,94 +87,120 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
 
   const isNavVertical = isNavMini || settings.navLayout === 'vertical';
 
+  // Exit POS focus when leaving the checkout route (never on remount cleanup).
+  useEffect(() => {
+    const onPosCheckout =
+      pathname === paths.dashboard.pos.root || pathname === `${paths.dashboard.pos.root}/`;
+    if (!onPosCheckout && posFocused) {
+      setPosFocused(false);
+    }
+  }, [pathname, posFocused, setPosFocused]);
+
   return (
     <>
-      <NavMobile
-        data={navData}
-        open={mobileNavOpen.value}
-        onClose={mobileNavOpen.onFalse}
-        cssVars={navColorVars.section}
-      />
+      {!posFocused && (
+        <NavMobile
+          data={navData}
+          open={mobileNavOpen.value}
+          onClose={mobileNavOpen.onFalse}
+          cssVars={navColorVars.section}
+          slotProps={navSlotProps}
+        />
+      )}
 
       <LayoutSection
         /** **************************************
-         * Header
+         * Header — keep mounted; hide with CSS so Outlet/cart never remounts
          *************************************** */
         headerSection={
-          <HeaderBase
-            layoutQuery={layoutQuery}
-            disableElevation={isNavVertical}
-            onOpenNav={mobileNavOpen.onTrue}
-            data={{
-              nav: navData,
-              langs: allLangs,
-              account: _account,
-              contacts: _contacts,
-              workspaces: _workspaces,
-              notifications: _notifications,
+          <Box
+            sx={{
+              display: posFocused ? 'none' : 'block',
+              width: 1,
             }}
-            slotsDisplay={{
-              signIn: false,
-              purchase: false,
-              helpLink: false,
-            }}
-            slots={{
-              topArea: (
-                <Alert severity="info" sx={{ display: 'none', borderRadius: 0 }}>
-                  This is an info Alert.
-                </Alert>
-              ),
-              bottomArea: isNavHorizontal ? (
-                <NavHorizontal
-                  data={navData}
-                  layoutQuery={layoutQuery}
-                  cssVars={navColorVars.section}
-                />
-              ) : null,
-            }}
-            slotProps={{
-              toolbar: {
-                sx: {
-                  [`& [data-slot="logo"]`]: {
-                    display: 'none',
-                  },
-                  [`& [data-area="right"]`]: {
-                    gap: { xs: 0, sm: 0.75 },
-                  },
-                  ...(isNavHorizontal && {
-                    bgcolor: 'var(--layout-nav-bg)',
-                    [`& .${iconButtonClasses.root}`]: {
-                      color: 'var(--layout-nav-text-secondary-color)',
-                    },
-                    [theme.breakpoints.up(layoutQuery)]: {
-                      height: 'var(--layout-nav-horizontal-height)',
-                    },
-                    [`& [data-slot="workspaces"]`]: {
-                      color: 'var(--layout-nav-text-primary-color)',
-                    },
+          >
+            <HeaderBase
+              layoutQuery={layoutQuery}
+              disableElevation={isNavVertical}
+              onOpenNav={mobileNavOpen.onTrue}
+              data={{
+                nav: navData,
+                langs: allLangs,
+                account: _account.filter(
+                  (item) =>
+                    item.href !== paths.dashboard.account.billing || user?.role === 'admin'
+                ),
+                notifications,
+              }}
+              slotsDisplay={{
+                signIn: false,
+                purchase: user?.role === 'admin',
+                helpLink: false,
+                contacts: false,
+                notifications: true,
+              }}
+              slots={{
+                rightAreaStart: <PwaInstallButton variant="icon" label="Instalar App" />,
+                topArea: (
+                  <>
+                    <UserSwitchBanner />
+                    <OfflineBanner />
+                  </>
+                ),
+                bottomArea:
+                  posFocused || !isNavHorizontal ? null : (
+                    <NavHorizontal
+                      data={navData}
+                      layoutQuery={layoutQuery}
+                      cssVars={navColorVars.section}
+                      slotProps={navSlotProps}
+                    />
+                  ),
+              }}
+              slotProps={{
+                toolbar: {
+                  sx: {
                     [`& [data-slot="logo"]`]: {
                       display: 'none',
-                      [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
                     },
-                    [`& [data-slot="divider"]`]: {
-                      [theme.breakpoints.up(layoutQuery)]: {
-                        display: 'flex',
+                    [`& [data-area="right"]`]: {
+                      gap: { xs: 0, sm: 0.75 },
+                    },
+                    ...(isNavHorizontal && {
+                      bgcolor: 'var(--layout-nav-bg)',
+                      [`& .${iconButtonClasses.root}`]: {
+                        color: 'var(--layout-nav-text-secondary-color)',
                       },
-                    },
-                  }),
+                      [theme.breakpoints.up(layoutQuery)]: {
+                        height: 'var(--layout-nav-horizontal-height)',
+                      },
+                      [`& [data-slot="workspaces"]`]: {
+                        color: 'var(--layout-nav-text-primary-color)',
+                      },
+                      [`& [data-slot="logo"]`]: {
+                        display: 'none',
+                        [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
+                      },
+                      [`& [data-slot="divider"]`]: {
+                        [theme.breakpoints.up(layoutQuery)]: {
+                          display: 'flex',
+                        },
+                      },
+                    }),
+                  },
                 },
-              },
-              container: {
-                maxWidth: false,
-                sx: {
-                  ...(isNavVertical && { px: { [layoutQuery]: 5 } }),
+                container: {
+                  maxWidth: false,
+                  sx: {
+                    ...(isNavVertical && { px: { [layoutQuery]: 5 } }),
+                  },
                 },
-              },
-            }}
-          />
+              }}
+            />
+          </Box>
         }
         /** **************************************
-         * Sidebar
+         * Sidebar — keep mounted; hide via sx (Main covers viewport when focused)
          *************************************** */
         sidebarSection={
           isNavHorizontal ? null : (
@@ -153,11 +209,17 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
               isNavMini={isNavMini}
               layoutQuery={layoutQuery}
               cssVars={navColorVars.section}
+              slotProps={navSlotProps}
               onToggleNav={() =>
                 settings.onUpdateField(
                   'navLayout',
                   settings.navLayout === 'vertical' ? 'mini' : 'vertical'
                 )
+              }
+              sx={
+                posFocused
+                  ? { display: 'none !important' }
+                  : undefined
               }
             />
           )
@@ -187,14 +249,22 @@ export function DashboardLayout({ sx, children, data }: DashboardLayoutProps) {
                 easing: 'var(--layout-transition-easing)',
                 duration: 'var(--layout-transition-duration)',
               }),
-              pl: isNavMini ? 'var(--layout-nav-mini-width)' : 'var(--layout-nav-vertical-width)',
+              pl: posFocused
+                ? 0
+                : isNavMini
+                  ? 'var(--layout-nav-mini-width)'
+                  : 'var(--layout-nav-vertical-width)',
             },
           },
           ...sx,
         }}
       >
-        <Main isNavHorizontal={isNavHorizontal}>{children}</Main>
+        <Main isNavHorizontal={isNavHorizontal} posFocused={posFocused}>
+          {children}
+        </Main>
       </LayoutSection>
+
+      <TableAlertFloatingBanner />
     </>
   );
 }

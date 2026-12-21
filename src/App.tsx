@@ -14,24 +14,32 @@ import { ThemeProvider } from 'src/theme/theme-provider';
 import { Snackbar } from 'src/components/snackbar';
 import { ProgressBar } from 'src/components/progress-bar';
 import { MotionLazy } from 'src/components/animate/motion-lazy';
+import { EnterpriseThemeBridge } from 'src/components/settings/enterprise-theme-bridge';
 import { SettingsDrawer, defaultSettings, SettingsProvider } from 'src/components/settings';
 
-import { CheckoutProvider } from 'src/sections/checkout/context';
-
+import { useAuthContext } from 'src/auth/hooks';
 import { AuthProvider as JwtAuthProvider } from 'src/auth/context/jwt';
-import { AuthProvider as Auth0AuthProvider } from 'src/auth/context/auth0';
-import { AuthProvider as AmplifyAuthProvider } from 'src/auth/context/amplify';
-import { AuthProvider as SupabaseAuthProvider } from 'src/auth/context/supabase';
 import { AuthProvider as FirebaseAuthProvider } from 'src/auth/context/firebase';
 
 // ----------------------------------------------------------------------
 
 const AuthProvider =
-  (CONFIG.auth.method === 'amplify' && AmplifyAuthProvider) ||
-  (CONFIG.auth.method === 'firebase' && FirebaseAuthProvider) ||
-  (CONFIG.auth.method === 'supabase' && SupabaseAuthProvider) ||
-  (CONFIG.auth.method === 'auth0' && Auth0AuthProvider) ||
-  JwtAuthProvider;
+  (CONFIG.auth.method === 'firebase' && FirebaseAuthProvider) || JwtAuthProvider;
+
+/** Drawer de tema só para admin/gestor autenticado (configuração da empresa). */
+function EnterpriseSettingsShell() {
+  const { user } = useAuthContext();
+  const canManageTheme =
+    Boolean(user) &&
+    (user?.role === 'admin' || user?.role === 'gestor' || Boolean(user?.platformAdmin));
+
+  return (
+    <>
+      {canManageTheme ? <SettingsDrawer /> : null}
+      <EnterpriseThemeBridge />
+    </>
+  );
+}
 
 export default function App() {
   useScrollToTop();
@@ -43,12 +51,10 @@ export default function App() {
           <SettingsProvider settings={defaultSettings}>
             <ThemeProvider>
               <MotionLazy>
-                <CheckoutProvider>
-                  <Snackbar />
-                  <ProgressBar />
-                  <SettingsDrawer />
-                  <Router />
-                </CheckoutProvider>
+                <Snackbar />
+                <ProgressBar />
+                <EnterpriseSettingsShell />
+                <Router />
               </MotionLazy>
             </ThemeProvider>
           </SettingsProvider>

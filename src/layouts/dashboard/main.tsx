@@ -14,9 +14,11 @@ import { useSettingsContext } from 'src/components/settings';
 
 type MainProps = BoxProps & {
   isNavHorizontal: boolean;
+  /** POS immersive mode — cover viewport without browser Fullscreen API */
+  posFocused?: boolean;
 };
 
-export function Main({ children, isNavHorizontal, sx, ...other }: MainProps) {
+export function Main({ children, isNavHorizontal, posFocused, sx, ...other }: MainProps) {
   return (
     <Box
       component="main"
@@ -27,6 +29,15 @@ export function Main({ children, isNavHorizontal, sx, ...other }: MainProps) {
         flexDirection: 'column',
         ...(isNavHorizontal && {
           '--layout-dashboard-content-pt': '40px',
+        }),
+        ...(posFocused && {
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1400,
+          width: '100%',
+          height: '100%',
+          overflow: 'auto',
+          bgcolor: 'background.default',
         }),
         ...sx,
       }}

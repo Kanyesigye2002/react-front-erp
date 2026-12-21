@@ -1,108 +1,74 @@
 import { lazy, Suspense } from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 
+import { paths } from 'src/routes/paths';
+
 import { CONFIG } from 'src/config-global';
 import { DashboardLayout } from 'src/layouts/dashboard';
 
 import { LoadingScreen } from 'src/components/loading-screen';
 
-import { AuthGuard } from 'src/auth/guard';
+import { AuthGuard, ClaimsGuard, PermissionGuard } from 'src/auth/guard';
 
 // ----------------------------------------------------------------------
 
-// Overview
 const IndexPage = lazy(() => import('src/pages/dashboard'));
-const OverviewEcommercePage = lazy(() => import('src/pages/dashboard/ecommerce'));
-const OverviewAnalyticsPage = lazy(() => import('src/pages/dashboard/analytics'));
-const OverviewBankingPage = lazy(() => import('src/pages/dashboard/banking'));
-const OverviewBookingPage = lazy(() => import('src/pages/dashboard/booking'));
-const OverviewFilePage = lazy(() => import('src/pages/dashboard/file'));
-const OverviewCoursePage = lazy(() => import('src/pages/dashboard/course'));
-// Product
-const ProductDetailsPage = lazy(() => import('src/pages/dashboard/product/details'));
-const ProductListPage = lazy(() => import('src/pages/dashboard/product/list'));
-const ProductCreatePage = lazy(() => import('src/pages/dashboard/product/new'));
-const ProductEditPage = lazy(() => import('src/pages/dashboard/product/edit'));
-// Order
-const OrderListPage = lazy(() => import('src/pages/dashboard/order/list'));
-const OrderDetailsPage = lazy(() => import('src/pages/dashboard/order/details'));
-// Invoice
-const InvoiceListPage = lazy(() => import('src/pages/dashboard/invoice/list'));
-const InvoiceDetailsPage = lazy(() => import('src/pages/dashboard/invoice/details'));
-const InvoiceCreatePage = lazy(() => import('src/pages/dashboard/invoice/new'));
-const InvoiceEditPage = lazy(() => import('src/pages/dashboard/invoice/edit'));
-// User
-const UserProfilePage = lazy(() => import('src/pages/dashboard/user/profile'));
-const UserCardsPage = lazy(() => import('src/pages/dashboard/user/cards'));
-const UserListPage = lazy(() => import('src/pages/dashboard/user/list'));
-const UserAccountPage = lazy(() => import('src/pages/dashboard/user/account'));
-const UserCreatePage = lazy(() => import('src/pages/dashboard/user/new'));
-const UserEditPage = lazy(() => import('src/pages/dashboard/user/edit'));
-// Blog
-const BlogPostsPage = lazy(() => import('src/pages/dashboard/post/list'));
-const BlogPostPage = lazy(() => import('src/pages/dashboard/post/details'));
-const BlogNewPostPage = lazy(() => import('src/pages/dashboard/post/new'));
-const BlogEditPostPage = lazy(() => import('src/pages/dashboard/post/edit'));
-// Job
-const JobDetailsPage = lazy(() => import('src/pages/dashboard/job/details'));
-const JobListPage = lazy(() => import('src/pages/dashboard/job/list'));
-const JobCreatePage = lazy(() => import('src/pages/dashboard/job/new'));
-const JobEditPage = lazy(() => import('src/pages/dashboard/job/edit'));
-// Tour
-const TourDetailsPage = lazy(() => import('src/pages/dashboard/tour/details'));
-const TourListPage = lazy(() => import('src/pages/dashboard/tour/list'));
-const TourCreatePage = lazy(() => import('src/pages/dashboard/tour/new'));
-const TourEditPage = lazy(() => import('src/pages/dashboard/tour/edit'));
-// File manager
-const FileManagerPage = lazy(() => import('src/pages/dashboard/file-manager'));
-// App
-const ChatPage = lazy(() => import('src/pages/dashboard/chat'));
-const MailPage = lazy(() => import('src/pages/dashboard/mail'));
-const CalendarPage = lazy(() => import('src/pages/dashboard/calendar'));
-const KanbanPage = lazy(() => import('src/pages/dashboard/kanban'));
-// Test render page by role
-const PermissionDeniedPage = lazy(() => import('src/pages/dashboard/permission'));
-// Blank page
-const ParamsPage = lazy(() => import('src/pages/dashboard/params'));
-const BlankPage = lazy(() => import('src/pages/dashboard/blank'));
+const SalesFinanceDashboardPage = lazy(() => import('src/pages/dashboard/sales-finance'));
+const ProductionDashboardPage = lazy(() => import('src/pages/dashboard/production'));
 
-
-// ----ERP
-// Auditoria
-const EventosAuditoria = lazy(() => import('src/pages/auditoria/EventosAuditoria'));
-// Sistema
-const Simple = lazy(() => import('src/pages/sistema/Simple'));
-const SimpleUI = lazy(() => import('src/pages/sistema/SimpleUi'));
-const Recursiva = lazy(() => import('src/pages/sistema/Recursiva'));
-const Doble = lazy(() => import('src/pages/sistema/Doble'));
-const Empresa = lazy(() => import('src/pages/sistema/Empresa'));
-const Sucursal = lazy(() => import('src/pages/sistema/Sucursal'));
-
-// Usuarios
-const UsuarioListPage = lazy(() => import('src/pages/sistema/usuarios/usuario-list'));
-
-// Productos
-const ProductoListPage = lazy(() => import('src/pages/productos/producto-list'));
-const ProductoCreatePage = lazy(() => import('src/pages/productos/producto-create'));
-const ProductoEditPage = lazy(() => import('src/pages/productos/producto-edit'));
+// ERP Firestore
+const SupplierListPage = lazy(() => import('src/pages/supplier/list'));
+const SupplierCreatePage = lazy(() => import('src/pages/supplier/create'));
+const SupplierEditPage = lazy(() => import('src/pages/supplier/edit'));
+const CustomerListPage = lazy(() => import('src/pages/customer/list'));
+const CustomerCreatePage = lazy(() => import('src/pages/customer/create'));
+const CustomerEditPage = lazy(() => import('src/pages/customer/edit'));
+const ProductListPage = lazy(() => import('src/pages/inventory/product/list'));
+const ProductCreatePage = lazy(() => import('src/pages/inventory/product/create'));
+const ProductEditPage = lazy(() => import('src/pages/inventory/product/edit'));
+const ProcessingListPage = lazy(() => import('src/pages/processing/list'));
+const ProcessingCreatePage = lazy(() => import('src/pages/processing/create'));
+const ProcessingDetailsPage = lazy(() => import('src/pages/processing/details'));
+const BatchListPage = lazy(() => import('src/pages/batch/list'));
+const BatchCreatePage = lazy(() => import('src/pages/batch/create'));
+const StockMovementListPage = lazy(() => import('src/pages/batch/movements'));
+const PosCheckoutPage = lazy(() => import('src/pages/pos/checkout'));
+const SaleListPage = lazy(() => import('src/pages/pos/list'));
+const SaleDetailsPage = lazy(() => import('src/pages/pos/details'));
+const OnlineOrdersPage = lazy(() => import('src/pages/pos/online-orders'));
+const TablesManagementPage = lazy(() => import('src/pages/pos/tables'));
+const KitchenKdsPage = lazy(() => import('src/pages/pos/kitchen'));
+const CashSessionPage = lazy(() => import('src/pages/cash'));
+const DrePage = lazy(() => import('src/pages/cash/dre'));
+const CashLedgerPage = lazy(() => import('src/pages/cash/ledger'));
+const SellerRankingPage = lazy(() => import('src/pages/cash/ranking'));
+const PayableListPage = lazy(() => import('src/pages/cash/payables-list'));
+const PayableCreatePage = lazy(() => import('src/pages/cash/payables-create'));
+const PayableEditPage = lazy(() => import('src/pages/cash/payables-edit'));
+const ReceivableListPage = lazy(() => import('src/pages/cash/receivables-list'));
+const ReceivableCreatePage = lazy(() => import('src/pages/cash/receivables-create'));
+const ReceivableEditPage = lazy(() => import('src/pages/cash/receivables-edit'));
+const TeamListPage = lazy(() => import('src/pages/team/list'));
+const AccountPage = lazy(() => import('src/pages/account'));
+const EnterpriseListPage = lazy(() => import('src/pages/platform/enterprise/list'));
+const EnterpriseCreatePage = lazy(() => import('src/pages/platform/enterprise/create'));
+const EnterpriseEditPage = lazy(() => import('src/pages/platform/enterprise/edit'));
+const EnterpriseDetailsPage = lazy(() => import('src/pages/platform/enterprise/details'));
+const PlanListPage = lazy(() => import('src/pages/platform/plan/list'));
+const PlanCreatePage = lazy(() => import('src/pages/platform/plan/create'));
+const PlanEditPage = lazy(() => import('src/pages/platform/plan/edit'));
+const BillingSettingsPage = lazy(() => import('src/pages/platform/billing-settings'));
 
 // ----------------------------------------------------------------------
-
-
-
-const pantallasGenericas = [
-  { path: 'simple', element: <Simple /> },
-  { path: 'simple-ui/:id', element: <SimpleUI /> },
-  { path: 'recursiva/:id', element: <Recursiva /> },
-  { path: 'doble/:id', element: <Doble /> },
-];
 
 const layoutContent = (
-  <DashboardLayout>
-    <Suspense fallback={<LoadingScreen />}>
-      <Outlet />
-    </Suspense>
-  </DashboardLayout>
+  <ClaimsGuard>
+    <DashboardLayout>
+      <Suspense fallback={<LoadingScreen />}>
+        <Outlet />
+      </Suspense>
+    </DashboardLayout>
+  </ClaimsGuard>
 );
 
 export const dashboardRoutes = [
@@ -111,130 +77,254 @@ export const dashboardRoutes = [
     element: CONFIG.auth.skip ? <>{layoutContent}</> : <AuthGuard>{layoutContent}</AuthGuard>,
     children: [
       { element: <IndexPage />, index: true },
-      { path: 'ecommerce', element: <OverviewEcommercePage /> },
-      { path: 'analytics', element: <OverviewAnalyticsPage /> },
-      { path: 'banking', element: <OverviewBankingPage /> },
-      { path: 'booking', element: <OverviewBookingPage /> },
-      { path: 'file', element: <OverviewFilePage /> },
-      { path: 'course', element: <OverviewCoursePage /> },
-
-
       {
-        path: 'auditoria',
+        path: 'sales-finance',
+        element: (
+          <PermissionGuard permission="dre">
+            <SalesFinanceDashboardPage />
+          </PermissionGuard>
+        ),
+      },
+      {
+        path: 'production',
+        element: (
+          <PermissionGuard permission="processing">
+            <ProductionDashboardPage />
+          </PermissionGuard>
+        ),
+      },
+      {
+        path: 'suppliers',
+        element: (
+          <PermissionGuard permission="suppliers">
+            <Outlet />
+          </PermissionGuard>
+        ),
         children: [
-          { element: <Navigate to="/dashboard/auditoria" replace />, index: true },
-          ...pantallasGenericas,
-          { path: 'eventos-auditoria', element: <EventosAuditoria /> },
+          { element: <Navigate to={paths.dashboard.suppliers.list} replace />, index: true },
+          { path: 'list', element: <SupplierListPage /> },
+          { path: 'create', element: <SupplierCreatePage /> },
+          { path: ':id/edit', element: <SupplierEditPage /> },
         ],
       },
       {
-        path: 'sistema',
+        path: 'customers',
+        element: (
+          <PermissionGuard permission="customers">
+            <Outlet />
+          </PermissionGuard>
+        ),
         children: [
-          { element: <Navigate to="/dashboard/sistema" replace />, index: true },
-          ...pantallasGenericas,
-          { path: 'empresa', element: <Empresa /> },
-          { path: 'sucursal', element: <Sucursal /> },
+          { element: <Navigate to={paths.dashboard.customers.list} replace />, index: true },
+          { path: 'list', element: <CustomerListPage /> },
+          { path: 'create', element: <CustomerCreatePage /> },
+          { path: ':id/edit', element: <CustomerEditPage /> },
         ],
       },
       {
-        path: 'usuarios',
+        path: 'products',
+        element: (
+          <PermissionGuard permission="products">
+            <Outlet />
+          </PermissionGuard>
+        ),
         children: [
-          { element: <Navigate to="/dashboard/usuarios" replace />, index: true },
-          ...pantallasGenericas,
-          { path: 'list', element: <UsuarioListPage /> },
-        ],
-      },
-
-      {
-        path: 'productos',
-        children: [
-          { element: <Navigate to="/dashboard/productos" replace />, index: true },
-          ...pantallasGenericas,
-          { path: 'list', element: <ProductoListPage /> },
-          { path: 'create', element: <ProductoCreatePage /> },
-          { path: ':id/edit', element: <ProductoEditPage /> },
-        ],
-      },
-
-
-      {
-        path: 'user',
-        children: [
-          { element: <UserProfilePage />, index: true },
-          { path: 'profile', element: <UserProfilePage /> },
-          { path: 'cards', element: <UserCardsPage /> },
-          { path: 'list', element: <UserListPage /> },
-          { path: 'new', element: <UserCreatePage /> },
-          { path: ':id/edit', element: <UserEditPage /> },
-          { path: 'account', element: <UserAccountPage /> },
-        ],
-      },
-      {
-        path: 'product',
-        children: [
-          { element: <ProductListPage />, index: true },
+          { element: <Navigate to={paths.dashboard.products.list} replace />, index: true },
           { path: 'list', element: <ProductListPage /> },
-          { path: ':id', element: <ProductDetailsPage /> },
-          { path: 'new', element: <ProductCreatePage /> },
+          { path: 'create', element: <ProductCreatePage /> },
           { path: ':id/edit', element: <ProductEditPage /> },
         ],
       },
       {
-        path: 'order',
+        path: 'processing',
+        element: (
+          <PermissionGuard permission="processing">
+            <Outlet />
+          </PermissionGuard>
+        ),
         children: [
-          { element: <OrderListPage />, index: true },
-          { path: 'list', element: <OrderListPage /> },
-          { path: ':id', element: <OrderDetailsPage /> },
+          { element: <Navigate to={paths.dashboard.processing.list} replace />, index: true },
+          { path: 'list', element: <ProcessingListPage /> },
+          { path: 'create', element: <ProcessingCreatePage /> },
+          { path: ':id', element: <ProcessingDetailsPage /> },
         ],
       },
       {
-        path: 'invoice',
+        path: 'batches',
         children: [
-          { element: <InvoiceListPage />, index: true },
-          { path: 'list', element: <InvoiceListPage /> },
-          { path: ':id', element: <InvoiceDetailsPage /> },
-          { path: ':id/edit', element: <InvoiceEditPage /> },
-          { path: 'new', element: <InvoiceCreatePage /> },
+          { element: <Navigate to={paths.dashboard.batches.list} replace />, index: true },
+          {
+            element: (
+              <PermissionGuard permission="batches_read">
+                <Outlet />
+              </PermissionGuard>
+            ),
+            children: [
+              { path: 'list', element: <BatchListPage /> },
+              { path: 'movements', element: <StockMovementListPage /> },
+            ],
+          },
+          {
+            path: 'create',
+            element: (
+              <PermissionGuard permission="batches_write">
+                <BatchCreatePage />
+              </PermissionGuard>
+            ),
+          },
         ],
       },
       {
-        path: 'post',
+        path: 'pos',
+        element: (
+          <PermissionGuard permission="pos">
+            <Outlet />
+          </PermissionGuard>
+        ),
         children: [
-          { element: <BlogPostsPage />, index: true },
-          { path: 'list', element: <BlogPostsPage /> },
-          { path: ':title', element: <BlogPostPage /> },
-          { path: ':title/edit', element: <BlogEditPostPage /> },
-          { path: 'new', element: <BlogNewPostPage /> },
+          { element: <PosCheckoutPage />, index: true },
+          { path: 'sales', element: <SaleListPage /> },
+          { path: 'sales/:id', element: <SaleDetailsPage /> },
+          { path: 'online-orders', element: <OnlineOrdersPage /> },
+          { path: 'tables', element: <TablesManagementPage /> },
+          { path: 'kitchen', element: <KitchenKdsPage /> },
         ],
       },
       {
-        path: 'job',
+        path: 'cash',
         children: [
-          { element: <JobListPage />, index: true },
-          { path: 'list', element: <JobListPage /> },
-          { path: ':id', element: <JobDetailsPage /> },
-          { path: 'new', element: <JobCreatePage /> },
-          { path: ':id/edit', element: <JobEditPage /> },
+          {
+            index: true,
+            element: (
+              <PermissionGuard permission="cash_close">
+                <CashSessionPage />
+              </PermissionGuard>
+            ),
+          },
+          {
+            path: 'dre',
+            element: (
+              <PermissionGuard permission="dre">
+                <DrePage />
+              </PermissionGuard>
+            ),
+          },
+          {
+            path: 'ledger',
+            element: (
+              <PermissionGuard permission="dre">
+                <CashLedgerPage />
+              </PermissionGuard>
+            ),
+          },
+          {
+            path: 'ranking',
+            element: (
+              <PermissionGuard permission="dre">
+                <SellerRankingPage />
+              </PermissionGuard>
+            ),
+          },
+          {
+            path: 'payables',
+            element: (
+              <PermissionGuard permission="dre">
+                <Outlet />
+              </PermissionGuard>
+            ),
+            children: [
+              { element: <PayableListPage />, index: true },
+              { path: 'new', element: <PayableCreatePage /> },
+              { path: ':id/edit', element: <PayableEditPage /> },
+            ],
+          },
+          {
+            path: 'receivables',
+            element: (
+              <PermissionGuard permission="dre">
+                <Outlet />
+              </PermissionGuard>
+            ),
+            children: [
+              { element: <ReceivableListPage />, index: true },
+              { path: 'new', element: <ReceivableCreatePage /> },
+              { path: ':id/edit', element: <ReceivableEditPage /> },
+            ],
+          },
         ],
       },
       {
-        path: 'tour',
+        path: 'team',
+        element: (
+          <PermissionGuard roles={['admin', 'gestor']}>
+            <Outlet />
+          </PermissionGuard>
+        ),
         children: [
-          { element: <TourListPage />, index: true },
-          { path: 'list', element: <TourListPage /> },
-          { path: ':id', element: <TourDetailsPage /> },
-          { path: 'new', element: <TourCreatePage /> },
-          { path: ':id/edit', element: <TourEditPage /> },
+          { element: <Navigate to={paths.dashboard.team.list} replace />, index: true },
+          { path: 'list', element: <TeamListPage /> },
         ],
       },
-      { path: 'file-manager', element: <FileManagerPage /> },
-      { path: 'mail', element: <MailPage /> },
-      { path: 'chat', element: <ChatPage /> },
-      { path: 'calendar', element: <CalendarPage /> },
-      { path: 'kanban', element: <KanbanPage /> },
-      { path: 'permission', element: <PermissionDeniedPage /> },
-      { path: 'params', element: <ParamsPage /> },
-      { path: 'blank', element: <BlankPage /> },
+      {
+        path: 'account',
+        children: [
+          { element: <Navigate to={paths.dashboard.account.general} replace />, index: true },
+          { path: 'general', element: <AccountPage /> },
+          { path: 'change-password', element: <AccountPage /> },
+          { path: 'company', element: <AccountPage /> },
+          { path: 'fiscal', element: <AccountPage /> },
+          { path: 'online-store', element: <AccountPage /> },
+          { path: 'whatsapp', element: <AccountPage /> },
+          {
+            path: 'billing',
+            element: (
+              <PermissionGuard roles={['admin']}>
+                <AccountPage />
+              </PermissionGuard>
+            ),
+          },
+        ],
+      },
+      {
+        path: 'enterprises',
+        element: (
+          <PermissionGuard requirePlatformAdmin>
+            <Outlet />
+          </PermissionGuard>
+        ),
+        children: [
+          { element: <Navigate to={paths.dashboard.enterprises.list} replace />, index: true },
+          { path: 'list', element: <EnterpriseListPage /> },
+          { path: 'create', element: <EnterpriseCreatePage /> },
+          { path: ':id/edit', element: <EnterpriseEditPage /> },
+          { path: ':id', element: <EnterpriseDetailsPage /> },
+        ],
+      },
+      {
+        path: 'plans',
+        element: (
+          <PermissionGuard requirePlatformAdmin>
+            <Outlet />
+          </PermissionGuard>
+        ),
+        children: [
+          { element: <Navigate to={paths.dashboard.plans.list} replace />, index: true },
+          { path: 'list', element: <PlanListPage /> },
+          { path: 'create', element: <PlanCreatePage /> },
+          { path: ':id/edit', element: <PlanEditPage /> },
+        ],
+      },
+      {
+        path: 'billing-settings',
+        element: (
+          <PermissionGuard requirePlatformAdmin>
+            <BillingSettingsPage />
+          </PermissionGuard>
+        ),
+      },
+
+      // Catch-all: demos / legado → home ERP
+      { path: '*', element: <Navigate to={paths.dashboard.root} replace /> },
     ],
   },
 ];

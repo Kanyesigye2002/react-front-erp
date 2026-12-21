@@ -1,8 +1,9 @@
 
-import { useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 
+import { uuidv4 } from 'src/utils/uuidv4';
+import { isDefined } from 'src/utils/common-util';
 import { getTimeFormat } from 'src/utils/format-time';
-import { isDefined, getObjectFormControl } from 'src/utils/common-util';
 
 import { isUnique, getSeqTable } from 'src/api/core';
 
@@ -14,7 +15,9 @@ import type { UseFormTableProps, UseFormTableReturnProps } from './types';
 
 export default function UseFormTable(props: UseFormTableProps): UseFormTableReturnProps {
 
-  const { dataResponse, isLoading } = props.config;  // error, isValidating
+  const { dataResponse, isLoading, mutate } = props.config;  // error, isValidating
+
+  const formRef = useRef<any>(null);
 
   const generatePrimaryKey: boolean = props.generatePrimaryKey === undefined ? true : props.generatePrimaryKey;
 
@@ -24,22 +27,22 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
   const [currentValues, setCurrentValues] = useState<any>();
   const [columns, setColumns] = useState<Column[]>([]);
   const [isUpdate, setIsUpdate] = useState(false);
-
+  const [isSuccessSubmit, setIsSuccessSubmit] = useState(false);
   const [colsUpdate, setColsUpdate] = useState<string[]>([]);
 
   const isPendingChanges = (): boolean => isUpdate === false || colsUpdate.length > 0
 
   useEffect(() => {
-    if (dataResponse.rows) {
+    if (dataResponse.columns) {
       if (initialize === false) {
         setInitialize(true);
         setColumns(dataResponse.columns);
         setPrimaryKey(dataResponse.key);
         setTableName(dataResponse.ref);
       }
-      setIsUpdate(dataResponse.rows ? dataResponse.rows[0] || false : false)
-      const values = dataResponse.rows ? dataResponse.rows[0] || Object.fromEntries(columns.map(e => [e.name, e.defaultValue])) : {};
-      setCurrentValues(getObjectFormControl(values))
+      setIsUpdate(dataResponse.rowCount > 0)
+      const values = dataResponse.rowCount > 0 ? dataResponse.rows[0] : Object.fromEntries(dataResponse.columns.map((e: { name: string; }) => [e.name, '']));
+      setCurrentValues(values);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataResponse]);
@@ -112,9 +115,10 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
 
 
   const saveForm = (dataForm: any): ObjectQuery[] => {
+
     const tmpListQuery: ObjectQuery[] = [];
     const isInsert = !isUpdate;
-
+    // console.log(dataForm);
     // Si es una inserción y no se genera una clave primaria, eliminar el campo primario cuando es identity/serial
     if (isInsert && !generatePrimaryKey) {
       delete dataForm[primaryKey];
@@ -126,8 +130,8 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
     for (let i = 0; i < columns.length; i += 1) {
       const colCurrent = columns[i];
       const columnName = colCurrent.name;
-      const value = dataForm[columnName.toLowerCase()] || null;
-
+      const value = dataForm[columnName];
+      // console.log(`${columnName}   ${value}`);
       // Solo incluir columnas que están en colsUpdate o si es una inserción
       if (colsUpdate.includes(columnName) || isInsert) {
         object[columnName] = value;
@@ -138,6 +142,9 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
           if (component === 'Time') {
             object[columnName] = getTimeFormat(value);
           }
+        }
+        if (isInsert === true && columnName === 'uuid') {
+          object[columnName] = uuidv4();
         }
       }
     }
@@ -160,16 +167,20 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
   /**
    * Agrega el nombre de la columna modificada en el onChange del componente
    */
-  const updateChangeColumn = (columnId: string) => {
-    setColsUpdate(prevColsUpdate => {
+  const updateChangeColumn = (columnId: string, newValue?: any) => {
+    if (isUpdate === true) {
       // Verificar si el columnId ya existe en colsUpdate
-      if (prevColsUpdate.indexOf(columnId) === -1) {
-        // Si no existe, crear un nuevo array con el columnId añadido
-        return [...prevColsUpdate, columnId];
-      }
-      // Si ya existe, devolver el array sin cambios
-      return prevColsUpdate;
-    });
+      setColsUpdate(prevColsUpdate =>
+        prevColsUpdate.includes(columnId) ? prevColsUpdate : [...prevColsUpdate, columnId]
+      );
+    }
+    if (newValue) {
+      // Actualiza el valor de la columna si se envia
+      setCurrentValues((prevValues: any) => ({
+        ...prevValues,
+        [columnId]: newValue,
+      }));
+    }
   };
 
 
@@ -180,7 +191,7 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
    */
   const setValue = (columnName: string, value: any) => {
     if (isColumnExist(columnName)) {
-      props.ref.current.setValue(columnName, value, { shouldValidate: true })
+      formRef.current.setValue(columnName, value, { shouldValidate: true })
       setCurrentValues((prevValues: any) => ({
         ...prevValues,
         [columnName]: value,
@@ -194,7 +205,9 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
    * @returns
    */
   const getValue = (columnName: string): any => {
-    if (isColumnExist(columnName)) return props.ref.current.getValues(columnName);
+    if (initialize === true) {
+      if (isColumnExist(columnName)) return formRef.current.getValues(columnName);
+    }
     return undefined
   }
 
@@ -225,14 +238,19 @@ export default function UseFormTable(props: UseFormTableProps): UseFormTableRetu
   const getVisibleColumns = (): Column[] => columns.filter((_col: Column) => _col.visible === true)
 
   return {
+    formRef,
     currentValues,
     columns,
+    mutate,
     setColumns,
     getColumn,
     getVisibleColumns,
     initialize,
     primaryKey,
     isUpdate,
+    setIsUpdate,
+    isSuccessSubmit,
+    setIsSuccessSubmit,
     isLoading,
     isPendingChanges,
     updateChangeColumn,
