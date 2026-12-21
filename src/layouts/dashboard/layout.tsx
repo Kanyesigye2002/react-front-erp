@@ -20,6 +20,7 @@ import { varAlpha, stylesMode } from 'src/theme/styles';
 import { bulletColor } from 'src/components/nav-section';
 import { useSettingsContext } from 'src/components/settings';
 import { PwaInstallButton } from 'src/components/pwa-install-button/pwa-install-button';
+import { TableAlertFloatingBanner } from 'src/components/table-alert-banner/table-alert-floating-banner';
 
 import {
   usePosFocusMode,
@@ -262,6 +263,8 @@ function DashboardLayoutContent({ sx, children, data }: DashboardLayoutProps) {
           {children}
         </Main>
       </LayoutSection>
+
+      <TableAlertFloatingBanner />
     </>
   );
 }

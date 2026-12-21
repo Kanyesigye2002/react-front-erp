@@ -28,6 +28,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import ButtonBase from '@mui/material/ButtonBase';
+import LoadingButton from '@mui/lab/LoadingButton';
 import DialogTitle from '@mui/material/DialogTitle';
 import { alpha, useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -50,6 +51,7 @@ import { AvatarShape } from 'src/assets/illustrations';
 import {
   placeOnlineOrderCf,
   getPublicStorefrontCf,
+  requestTableAttentionCf,
   getPublicTableSessionStatusCf,
 } from 'src/api/firestore/online-orders';
 
@@ -120,6 +122,7 @@ export function PublicStorefrontView() {
   const [tableRefreshing, setTableRefreshing] = useState(false);
   const [tableOrderDialogOpen, setTableOrderDialogOpen] = useState(false);
   const [tableTrackerOpen, setTableTrackerOpen] = useState(false);
+  const [callingWaiterBanner, setCallingWaiterBanner] = useState(false);
   const [tableSubmitting, setTableSubmitting] = useState(false);
 
   const tableRequesterStorageKey = `erp.publicTableRequester.${slug}.${tableCode}`;
@@ -1072,20 +1075,53 @@ export function PublicStorefrontView() {
                     </Box>
                   </Stack>
 
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color={isTableClosed ? 'error' : isTablePaused ? 'warning' : 'primary'}
-                    onClick={() => {
-                      loadTableStatus(false);
-                      setTableTrackerOpen(true);
-                    }}
-                    startIcon={<Iconify icon="solar:clipboard-list-bold" width={16} />}
-                    sx={{ flexShrink: 0 }}
-                  >
-                    Acompanhar Mesa
-                    {tableStatus?.orders?.length ? ` (${tableStatus.orders.length})` : ''}
-                  </Button>
+                  <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+                    <LoadingButton
+                      size="small"
+                      variant="outlined"
+                      color="inherit"
+                      loading={callingWaiterBanner}
+                      onClick={async () => {
+                        if (!slug || !tableCode) return;
+                        setCallingWaiterBanner(true);
+                        try {
+                          await requestTableAttentionCf({
+                            slug,
+                            tableCode,
+                            attentionType: 'waiter_call',
+                            customerName: tableStatus?.session?.customerName,
+                            customerPhone:
+                              tableStatus?.session?.customerPhone || savedTableRequester.phone,
+                          });
+                          toast.success('Garçom chamado! Ele já está indo até a sua mesa.');
+                        } catch (error) {
+                          toast.error(
+                            getFirebaseErrorMessage(error, 'Não foi possível chamar o garçom.')
+                          );
+                        } finally {
+                          setCallingWaiterBanner(false);
+                        }
+                      }}
+                      startIcon={<Iconify icon="solar:bell-bing-linear" width={16} />}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      Garçom
+                    </LoadingButton>
+
+                    <Button
+                      size="small"
+                      variant="contained"
+                      color={isTableClosed ? 'error' : isTablePaused ? 'warning' : 'primary'}
+                      onClick={() => {
+                        loadTableStatus(false);
+                        setTableTrackerOpen(true);
+                      }}
+                      startIcon={<Iconify icon="solar:clipboard-list-bold" width={16} />}
+                    >
+                      Conta
+                      {tableStatus?.orders?.length ? ` (${tableStatus.orders.length})` : ''}
+                    </Button>
+                  </Stack>
                 </Stack>
               </Box>
             )}
@@ -1648,7 +1684,7 @@ export function PublicStorefrontView() {
           pb: {
             xs:
               typeof navigator !== 'undefined' && /iPhone/i.test(navigator.userAgent || '')
-                ? 'max(22px, calc(env(safe-area-inset-bottom) + 12px))'
+                ? 'max(8px, calc(env(safe-area-inset-bottom) + 6px))'
                 : 'env(safe-area-inset-bottom)',
             md: 0,
           },
@@ -1814,12 +1850,16 @@ export function PublicStorefrontView() {
         />
       )}
 
-      {/* Drawer de Acompanhamento da Comanda da Mesa */}
-      {isTableMode && (
+      {/* Drawer de Acompanhamento da Comanda / Fechar Conta da Mesa */}
+      {isTableMode && slug && tableCode && (
         <PublicTableTrackerDrawer
           open={tableTrackerOpen}
+          slug={slug}
+          tableCode={tableCode}
+          store={store}
           tableStatus={tableStatus}
           fallbackTableNumber={tableDisplayNumber}
+          customerPhone={savedTableRequester.phone}
           refreshing={tableRefreshing}
           onRefresh={() => loadTableStatus(false)}
           onClose={() => {

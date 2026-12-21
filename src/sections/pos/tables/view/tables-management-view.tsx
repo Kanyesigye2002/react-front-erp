@@ -6,6 +6,7 @@ import type {
   OnlinePayOnDeliveryMethod,
 } from 'src/api/firestore/online-orders';
 
+import { useSearchParams } from 'react-router-dom';
 import { useMemo, useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
@@ -89,8 +90,20 @@ export function TablesManagementView() {
   const [globalTablesEnabled, setGlobalTablesEnabled] = useState(true);
   const [hasOpenCash, setHasOpenCash] = useState<boolean>(true);
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const printPopover = usePopover();
   const [printMenuTable, setPrintMenuTable] = useState<DiningTable | null>(null);
+
+  useEffect(() => {
+    const paramTableId = searchParams.get('tableId');
+    if (!paramTableId || tables.length === 0) return;
+    const target = tables.find((t) => t.id === paramTableId);
+    if (!target) return;
+    setSelectedTableId(target.id);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('tableId');
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams, tables]);
 
   useEffect(() => {
     if (!enterpriseId) {

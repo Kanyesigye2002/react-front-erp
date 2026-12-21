@@ -556,6 +556,49 @@ export async function getPublicTableSessionStatusCf(
   return res.tableStatus;
 }
 
+export type TableAttentionType =
+  | 'waiter_call'
+  | 'bill_payment_online'
+  | 'bill_payment_table';
+
+export type TableAttentionPayload = {
+  slug: string;
+  tableCode: string;
+  attentionType: TableAttentionType;
+  customerName?: string;
+  customerPhone?: string;
+  amount?: number;
+  paymentMethod?: 'pix' | 'waiter_machine';
+  splitMode?: 'full' | 'items' | 'people' | 'custom';
+  includeServiceFee?: boolean;
+};
+
+export type TableAttentionResult = {
+  id: string;
+  type: TableAttentionType;
+  tableId: string;
+  tableNumber: string;
+  tableArea?: string | null;
+  sessionId?: string | null;
+  waiterName?: string | null;
+  customerName?: string | null;
+  amount?: number | null;
+  paymentMethod?: string | null;
+  splitMode?: string | null;
+  includeServiceFee?: boolean;
+  createdAt: string;
+};
+
+export async function requestTableAttentionCf(
+  input: TableAttentionPayload
+): Promise<TableAttentionResult> {
+  const res = await call<
+    TableAttentionPayload & { action: 'requestTableAttention' },
+    { alert: TableAttentionResult }
+  >('getPublicOrderStatus', { action: 'requestTableAttention', ...input });
+  return res.alert;
+}
+
 export function updateOnlineOrderStatusCf(
   enterpriseId: string,
   orderId: string,

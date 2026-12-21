@@ -10,6 +10,7 @@ import {
   updateDoc,
   onSnapshot,
   writeBatch,
+  deleteField,
 } from 'firebase/firestore';
 
 import { FIRESTORE } from 'src/lib/firebase';
@@ -27,6 +28,22 @@ import type { OnlineOrderItem, OnlinePayOnDeliveryMethod } from './online-orders
 
 export type DiningTableStatus = 'available' | 'occupied' | 'closing';
 
+export type TablePendingAlert = {
+  id: string;
+  type: 'waiter_call' | 'bill_payment_online' | 'bill_payment_table';
+  tableId: string;
+  tableNumber: string;
+  tableArea?: string;
+  sessionId?: string;
+  waiterName?: string;
+  customerName?: string;
+  amount?: number;
+  paymentMethod?: string;
+  splitMode?: string;
+  includeServiceFee?: boolean;
+  createdAt: string;
+};
+
 export type DiningTable = {
   id: string;
   number: string;
@@ -41,6 +58,7 @@ export type DiningTable = {
   waiterName?: string;
   customerName?: string;
   customerPhone?: string;
+  pendingAlert?: TablePendingAlert;
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -110,6 +128,33 @@ function mapTable(id: string, data: Record<string, unknown>): DiningTable {
     waiterName: optStr(data.waiterName),
     customerName: optStr(data.customerName),
     customerPhone: optStr(data.customerPhone),
+    pendingAlert:
+      data.pendingAlert && typeof data.pendingAlert === 'object'
+        ? (() => {
+            const raw = data.pendingAlert as Record<string, unknown>;
+            if (!raw.id) return undefined;
+            const rawType = String(raw.type || 'waiter_call');
+            const type: TablePendingAlert['type'] =
+              rawType === 'bill_payment_online' || rawType === 'bill_payment_table'
+                ? rawType
+                : 'waiter_call';
+            return {
+              id: String(raw.id),
+              type,
+              tableId: String(raw.tableId || id),
+              tableNumber: String(raw.tableNumber || data.number || ''),
+              tableArea: optStr(raw.tableArea),
+              sessionId: optStr(raw.sessionId),
+              waiterName: optStr(raw.waiterName),
+              customerName: optStr(raw.customerName),
+              amount: typeof raw.amount === 'number' ? raw.amount : undefined,
+              paymentMethod: optStr(raw.paymentMethod),
+              splitMode: optStr(raw.splitMode),
+              includeServiceFee: raw.includeServiceFee !== false,
+              createdAt: String(raw.createdAt || ''),
+            };
+          })()
+        : undefined,
     active: data.active !== false,
     createdAt: String(data.createdAt ?? ''),
     updatedAt: String(data.updatedAt ?? ''),
@@ -240,6 +285,17 @@ export async function setEnterpriseTableOrdersEnabled(
 ): Promise<void> {
   await updateDoc(enterpriseDoc(enterpriseId), {
     'onlineStore.acceptTableOrders': enabled,
+    updatedAt: nowIso(),
+  });
+}
+
+export async function dismissTablePendingAlert(
+  enterpriseId: string,
+  tableId: string
+): Promise<void> {
+  const ref = doc(enterpriseCollection(enterpriseId, 'tables'), tableId);
+  await updateDoc(ref, {
+    pendingAlert: deleteField(),
     updatedAt: nowIso(),
   });
 }

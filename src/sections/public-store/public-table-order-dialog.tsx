@@ -9,9 +9,12 @@ import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import Divider from '@mui/material/Divider';
 import TextField from '@mui/material/TextField';
+import { useTheme } from '@mui/material/styles';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import LoadingButton from '@mui/lab/LoadingButton';
 import DialogTitle from '@mui/material/DialogTitle';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 
@@ -27,6 +30,9 @@ import type { PublicCartLine } from './public-cart-context';
 import type { TableOrderFormValues } from './public-store-validation';
 
 // ----------------------------------------------------------------------
+
+const IS_IPHONE =
+  typeof navigator !== 'undefined' && /iPhone/i.test(navigator.userAgent || '');
 
 type Props = {
   open: boolean;
@@ -55,6 +61,8 @@ export function PublicTableOrderDialog({
   onClose,
   onConfirm,
 }: Props) {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const isLockedToRequester = Boolean(linkedCustomerName && linkedCustomerPhone);
 
   const methods = useForm<TableOrderFormValues>({
@@ -88,22 +96,55 @@ export function PublicTableOrderDialog({
   });
 
   return (
-    <Dialog open={open} onClose={submitting ? undefined : onClose} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={submitting ? undefined : onClose}
+      fullScreen={isMobile}
+      fullWidth
+      maxWidth="sm"
+      PaperProps={{
+        sx: isMobile
+          ? {
+              display: 'flex',
+              flexDirection: 'column',
+              height: '100dvh',
+            }
+          : undefined,
+      }}
+    >
       <Form methods={methods} onSubmit={onSubmit}>
-        <DialogTitle sx={{ pb: 1 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            height: isMobile ? '100dvh' : 'auto',
+          }}
+        >
+        <DialogTitle
+          sx={{
+            pb: 1.5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: (t) => `1px solid ${t.vars.palette.divider}`,
+          }}
+        >
           <Stack direction="row" spacing={1} alignItems="center">
             <Iconify icon="solar:plate-bold-duotone" width={24} sx={{ color: 'primary.main' }} />
             <Typography variant="h6" sx={{ fontWeight: 700 }}>
               Enviar pedido · Mesa {tableNumber}
             </Typography>
           </Stack>
+          <IconButton onClick={onClose} disabled={submitting} size="small" aria-label="Fechar">
+            <Iconify icon="mingcute:close-line" width={22} />
+          </IconButton>
         </DialogTitle>
 
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+        <DialogContent sx={{ flex: 1, overflowY: 'auto', py: 2.5 }}>
+          <Stack spacing={2.25}>
             <Alert severity="info" sx={{ borderRadius: 1.5 }}>
               Seu pedido vai <strong>direto para a cozinha (Em Preparo)</strong> e a mesa continua
-              aberta para novos pedidos até o encerramento pelo garçom.
+              aberta para novos pedidos até o fechamento da conta.
             </Alert>
 
             <Controller
@@ -170,24 +211,40 @@ export function PublicTableOrderDialog({
             <Divider sx={{ borderStyle: 'dashed' }} />
 
             <Box>
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
                 Itens deste pedido ({lines.reduce((acc, l) => acc + l.qty, 0)})
               </Typography>
-              <Stack spacing={0.5} sx={{ mt: 0.75 }}>
+              <Stack spacing={1}>
                 {lines.map((line) => (
-                  <Stack
-                    key={line.productId}
-                    direction="row"
-                    justifyContent="space-between"
-                    sx={{ typography: 'body2' }}
+                  <Box
+                    key={line.lineKey || line.productId}
+                    sx={{
+                      p: 1.25,
+                      borderRadius: 1.25,
+                      bgcolor: 'background.neutral',
+                    }}
                   >
-                    <Typography variant="body2" noWrap sx={{ pr: 1 }}>
-                      <strong>{line.qty}x</strong> {line.name}
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                      {fCurrency(line.unitPrice * line.qty)}
-                    </Typography>
-                  </Stack>
+                    <Stack direction="row" justifyContent="space-between" spacing={1}>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        {line.qty}x {line.name}
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        {fCurrency(line.unitPrice * line.qty)}
+                      </Typography>
+                    </Stack>
+                    {line.complements && line.complements.length > 0 && (
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                        {line.complements
+                          .map((c) => `+ ${c.qty > 1 ? `${c.qty}x ` : ''}${c.optionName}`)
+                          .join(' · ')}
+                      </Typography>
+                    )}
+                    {line.notes && (
+                      <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 0.25 }}>
+                        Obs: {line.notes}
+                      </Typography>
+                    )}
+                  </Box>
                 ))}
               </Stack>
 
@@ -196,13 +253,15 @@ export function PublicTableOrderDialog({
                 justifyContent="space-between"
                 alignItems="center"
                 sx={{
-                  mt: 1.5,
-                  pt: 1,
-                  borderTop: (theme) => `1px dashed ${theme.vars.palette.divider}`,
+                  mt: 2,
+                  pt: 1.5,
+                  borderTop: (t) => `1px dashed ${t.vars.palette.divider}`,
                 }}
               >
-                <Typography variant="subtitle2">Total deste pedido</Typography>
-                <Typography variant="subtitle1" color="primary.main" sx={{ fontWeight: 800 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  Total deste pedido
+                </Typography>
+                <Typography variant="h6" color="primary.main" sx={{ fontWeight: 800 }}>
                   {fCurrency(subtotal)}
                 </Typography>
               </Stack>
@@ -210,20 +269,37 @@ export function PublicTableOrderDialog({
           </Stack>
         </DialogContent>
 
-        <DialogActions sx={{ px: 3, pb: 3 }}>
-          <Button variant="outlined" color="inherit" onClick={onClose} disabled={submitting}>
+        <DialogActions
+          sx={{
+            px: { xs: 2, sm: 3 },
+            pt: 1.5,
+            pb: isMobile
+              ? IS_IPHONE
+                ? 'max(28px, calc(16px + env(safe-area-inset-bottom)))'
+                : 'calc(16px + env(safe-area-inset-bottom))'
+              : 2.5,
+            borderTop: (t) => `1px solid ${t.vars.palette.divider}`,
+            bgcolor: 'background.paper',
+            gap: 1,
+          }}
+        >
+          <Button variant="outlined" color="inherit" onClick={onClose} disabled={submitting} size="large">
             Cancelar
           </Button>
           <LoadingButton
+            fullWidth={isMobile}
             type="submit"
+            size="large"
             variant="contained"
             color="primary"
             loading={submitting}
             startIcon={<Iconify icon="solar:fire-bold-duotone" />}
+            sx={{ fontWeight: 800 }}
           >
             Enviar para a cozinha
           </LoadingButton>
         </DialogActions>
+        </Box>
       </Form>
     </Dialog>
   );

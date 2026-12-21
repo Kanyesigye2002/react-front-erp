@@ -42,7 +42,7 @@ export function CheckoutStepperFooter({
           `0 -4px 16px ${varAlpha(theme.vars.palette.grey['500Channel'], 0.08)}`,
         pb: {
           xs: IS_IPHONE
-            ? 'max(22px, calc(env(safe-area-inset-bottom) + 12px))'
+            ? 'max(8px, calc(env(safe-area-inset-bottom) + 6px))'
             : 'env(safe-area-inset-bottom)',
           md: 0,
         },

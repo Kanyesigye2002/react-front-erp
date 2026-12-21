@@ -1666,8 +1666,97 @@ async function loadPublicTableStatus(enterpriseId, enterprise, rawTableCodeInput
   };
 }
 
+async function handleRequestTableAttention(enterpriseId, data) {
+  const rawTableCode = normalizeStoreSlug(data?.tableCode || '');
+  if (!rawTableCode) {
+    throw new HttpsError('invalid-argument', 'tableCode required');
+  }
+
+  const tablesSnap = await db()
+    .collection(`enterprises/${enterpriseId}/tables`)
+    .where('active', '==', true)
+    .get();
+
+  const matchedTableDoc = tablesSnap.docs.find((d) => {
+    const td = d.data() || {};
+    return (
+      normalizeStoreSlug(td.qrCodeSlug || '') === rawTableCode ||
+      normalizeStoreSlug(`mesa-${td.number || ''}`) === rawTableCode ||
+      normalizeStoreSlug(td.number || '') === rawTableCode
+    );
+  });
+
+  if (!matchedTableDoc) {
+    throw new HttpsError('not-found', 'Table not found');
+  }
+
+  const tableData = matchedTableDoc.data() || {};
+  const rawType = String(data?.attentionType || 'waiter_call').trim();
+  const type =
+    rawType === 'bill_payment_online' || rawType === 'bill_payment_table'
+      ? rawType
+      : 'waiter_call';
+
+  const openSessionsSnap = await db()
+    .collection(`enterprises/${enterpriseId}/tableSessions`)
+    .where('tableId', '==', matchedTableDoc.id)
+    .get();
+
+  const openSessions = openSessionsSnap.docs.filter((d) => (d.data() || {}).status === 'open');
+  const rawCustomerPhone = String(data?.customerPhone || '').trim();
+  const matchedSessDoc =
+    openSessions.find((d) => phonesMatch((d.data() || {}).customerPhone, rawCustomerPhone)) ||
+    openSessions[0] ||
+    null;
+  const sess = matchedSessDoc ? matchedSessDoc.data() || {} : {};
+
+  const now = new Date().toISOString();
+  const rawAmount = Number(data?.amount || 0);
+  const alert = {
+    id: `tbl_alert_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    type,
+    tableId: matchedTableDoc.id,
+    tableNumber: String(tableData.number || ''),
+    tableArea: tableData.area ? String(tableData.area) : null,
+    sessionId: matchedSessDoc ? matchedSessDoc.id : null,
+    waiterName: sess.waiterName
+      ? String(sess.waiterName)
+      : tableData.waiterName
+        ? String(tableData.waiterName)
+        : null,
+    customerName: data?.customerName
+      ? String(data.customerName).trim()
+      : sess.customerName
+        ? String(sess.customerName)
+        : null,
+    amount: Number.isFinite(rawAmount) && rawAmount > 0 ? roundMoney(rawAmount) : null,
+    paymentMethod: data?.paymentMethod ? String(data.paymentMethod) : null,
+    splitMode: data?.splitMode ? String(data.splitMode) : null,
+    includeServiceFee: data?.includeServiceFee !== false,
+    createdAt: now,
+  };
+
+  const tablePatch = {
+    pendingAlert: alert,
+    updatedAt: now,
+  };
+  if (
+    (type === 'bill_payment_online' || type === 'bill_payment_table') &&
+    tableData.status === 'occupied'
+  ) {
+    tablePatch.status = 'closing';
+  }
+
+  await matchedTableDoc.ref.update(tablePatch);
+  return { alert };
+}
+
 exports.getPublicOrderStatus = onCall(async (request) => {
   const { enterpriseId, enterprise } = await resolveEnterpriseBySlug(request.data?.slug);
+
+  if (request.data?.action === 'requestTableAttention') {
+    return handleRequestTableAttention(enterpriseId, request.data);
+  }
 
   if (request.data?.tableCode) {
     const tableStatus = await loadPublicTableStatus(
